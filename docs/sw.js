@@ -1,5 +1,5 @@
 // 离线支持：安装时存好全部文件；之后先用本地副本，联网时在后台更新
-const CACHE = 'wordlist-3cc901fc25';
+const CACHE = 'wordlist-2fda8a8800';
 const FILES = ['./', 'more.txt', 'manifest.webmanifest', 'icon-180.png'];
 
 self.addEventListener('install', (event) => {

@@ -27,37 +27,46 @@ function notify(message) {
   notify.timer = setTimeout(() => $('toast').classList.remove('show'), 2600);
 }
 
-async function resolveAll(items) {
-  const entries = items.map((item) => resolve(item));
-  if (entries.every((entry) => entry.meaning)) return entries;
-  try {
-    const more = await loadMore();
-    return items.map((item) => resolve(item, more));
-  } catch (error) {
-    console.error(error);
-    notify('大词典没加载成功，查不到的词请先手动补');
-    return entries;
-  }
-}
+let latest = 0; // 只让最后一次生成更新页面
 
+/** 先用自带词典立即出表；有查不到的词，再加载大词典补一遍 */
 async function generate(items, { scroll = false } = {}) {
   if (!items.length) return notify('请先输入英文单词');
   if (items.length > MAX_WORDS) return notify(`一次最多 ${MAX_WORDS} 个单词，现在有 ${items.length} 个`);
+  latest += 1;
+  const run = latest;
+  const entries = items.map((item) => resolve(item));
+  const incomplete = entries.some((entry) => !entry.meaning);
+  if (!draw(items, entries, incomplete)) return undefined;
+  if (scroll) $('result').scrollIntoView({ behavior: 'smooth' });
+  if (!incomplete) return undefined;
+  try {
+    const more = await loadMore();
+    if (run === latest) draw(items, items.map((item) => resolve(item, more)), false);
+  } catch (error) {
+    console.error(error);
+    if (run !== latest) return undefined;
+    draw(items, entries, false);
+    notify('大词典没加载成功，查不到的词请先手动补');
+  }
+  return undefined;
+}
+
+function draw(items, entries, searching) {
   const title = $('title').value.trim() || DEFAULT_TITLE;
   try {
-    const entries = await resolveAll(items);
     const images = renderPages(layout({ title, entries, measure }));
     current = { title, items, images };
-    showResult(entries, images);
+    showResult(entries, images, searching);
     const state = encodeState({ title, items });
     history.replaceState(null, '', state);
     remember(state);
-    if (scroll) $('result').scrollIntoView({ behavior: 'smooth' });
+    return true;
   } catch (error) {
     console.error(error);
     notify('生成失败，请减少单词后再试');
+    return false;
   }
-  return undefined;
 }
 
 function remember(state) {
@@ -76,13 +85,13 @@ function lastState() {
   }
 }
 
-function showResult(entries, images) {
+function showResult(entries, images, searching) {
   const missing = entries.filter((entry) => !entry.meaning);
   $('result').hidden = false;
   $('summary').textContent = `${entries.length} 个单词，${images.length} 页`;
   $('missing').hidden = !missing.length;
-  $('missingTitle').textContent = `${missing.length} 个词没查到，请补上中文`;
-  $('missingRows').replaceChildren(...missing.map(editRow));
+  $('missingTitle').textContent = searching ? `正在大词典里查 ${missing.length} 个词…` : `${missing.length} 个词没查到，请补上中文`;
+  $('missingRows').replaceChildren(...(searching ? [] : missing.map(editRow)));
   $('allRows').replaceChildren(...entries.filter((entry) => entry.meaning).map(editRow));
   $('pages').replaceChildren(...images.map((src, i) => element('img', { src, alt: `${current.title} 第 ${i + 1} 页` })));
 }
