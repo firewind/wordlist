@@ -44,6 +44,7 @@ test('大词典只补自带词典没有的词', () => {
   const more = parseMore('leaf\tn.\t别的意思\nastonish\tv.\t使惊讶\n');
   assert.equal(resolve({ word: 'leaf' }, more).meaning, '树叶（单数）');
   assert.deepEqual(resolve({ word: 'Astonish' }, more), { word: 'astonish', pos: 'v.', meaning: '使惊讶', topic: '动词' });
+  assert.equal(resolve({ word: 'astonished' }, more).meaning, '使惊讶（过去式）');
   assert.equal(resolve({ word: 'qzx' }, more).meaning, '');
 });
 test('比较级', () => {

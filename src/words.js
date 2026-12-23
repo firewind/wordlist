@@ -45,9 +45,9 @@ const FORMS = [
   [/ied$/, 'y', '过去式', 'v.'], [/(.)\1ed$/, '$1', '过去式', 'v.'], [/ed$/, '', '过去式', 'v.'], [/d$/, '', '过去式', 'v.'],
 ];
 
-function lookupForm(word) {
+function lookupForm(word, dict = DICT) {
   for (const [ending, base, label, pos] of FORMS) {
-    const found = ending.test(word) && DICT.get(word.replace(ending, base));
+    const found = ending.test(word) && dict.get(word.replace(ending, base));
     if (!found) continue;
     if (found.pos === pos) return { ...found, meaning: `${found.meaning}（${label}）` };
     if (label === '复数' && found.pos === 'v.') return found; // runs → 跑
@@ -64,6 +64,8 @@ export function resolve(item, more) {
   }
   if (found) return { ...found, word: DICT.has(key(item.word)) ? found.word : item.word };
   const extra = more?.get(key(item.word));
+  const extraForm = !extra && more && lookupForm(key(item.word), more);
+  if (extraForm) return { ...extraForm, word: item.word, topic: topicFor(undefined, extraForm.pos) };
   if (extra) return { ...extra, topic: topicFor(undefined, extra.pos) };
   return { word: item.word, pos: item.pos ?? '', meaning: '', topic: OTHER, suggestion: suggest(item.word) };
 }
