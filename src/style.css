@@ -9,6 +9,8 @@ h3 { margin: 0 0 8px; font-size: 17px; }
 form { background: #fff; border: 2px solid var(--violet); border-radius: 18px; padding: 16px; }
 label { display: block; margin-bottom: 6px; font-weight: 600; }
 textarea, input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; font: inherit; padding: 10px 12px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; font-weight: 400; cursor: pointer; }
+.check input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--purple); }
 textarea { display: block; resize: vertical; }
 textarea::placeholder, input::placeholder { color: #857599; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 1px; }
@@ -17,7 +19,7 @@ button { min-height: 48px; border: 0; border-radius: 12px; font: inherit; font-w
 .primary:active { background: #55227c; }
 .secondary { width: 100%; background: #fff; color: var(--purple); border: 1px solid var(--line); }
 .link { min-height: 44px; padding: 8px 0; background: none; color: var(--purple); }
-form .primary { margin-top: 16px; }
+form .primary { margin-top: 10px; }
 #result { margin-top: 28px; scroll-margin-top: 12px; }
 #missing { margin-bottom: 16px; padding: 14px; border-radius: 14px; background: #fff6df; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1.3fr); gap: 8px; align-items: center; padding: 6px 0; }

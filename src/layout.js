@@ -3,6 +3,7 @@ import { ADJECTIVES, compare, groupByTopic } from './words.js';
 // 坐标系取手册 PDF 渲染成 827×1170 时量到的位置
 export const PAGE = { width: 827, height: 1170 };
 export const TABLE = { left: 117, right: 710, row: 44, gap: 24 };
+const FLAT_TITLE = 'Word List'; // 不分类时唯一一张表的表头
 const TOP = 122;
 const BOTTOM = 1070;
 const POS_NAMES = {
@@ -27,11 +28,12 @@ function toRows({ topic, entries }) {
 }
 
 /** 词条 → 页面数组；每页是若干「表格片段」。measure(text) 返回正文字号下的宽度 */
-export function layout({ title, entries, measure }) {
+export function layout({ title, entries, measure, grouped = true }) {
   const abbreviations = Object.entries(POS_NAMES).filter(([pos]) => entries.some((e) => e.pos === pos));
-  const header = { title, count: entries.length, abbreviations: chunk(abbreviations, 3) };
+  const header = { title, grouped, count: entries.length, abbreviations: chunk(abbreviations, 3) };
   const state = { pages: [[]], y: 300 + header.abbreviations.length * 40 };
-  const end = groupByTopic(entries).reduce((acc, group) => placeTable(acc, group, measure), state);
+  const groups = grouped ? groupByTopic(entries) : [{ topic: FLAT_TITLE, entries }];
+  const end = groups.reduce((acc, group) => placeTable(acc, group, measure), state);
   return { header, pages: end.pages };
 }
 

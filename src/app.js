@@ -54,11 +54,12 @@ async function generate(items, { scroll = false } = {}) {
 
 function draw(items, entries, searching) {
   const title = $('title').value.trim() || DEFAULT_TITLE;
+  const grouped = !$('flat').checked;
   try {
-    const images = renderPages(layout({ title, entries, measure }));
+    const images = renderPages(layout({ title, entries, measure, grouped }));
     current = { title, items, images };
     showResult(entries, images, searching);
-    const state = encodeState({ title, items });
+    const state = encodeState({ title, items, grouped });
     history.replaceState(null, '', state);
     remember(state);
     return true;
@@ -161,6 +162,7 @@ function start() {
     generate(parseInput($('words').value), { scroll: true });
   };
   $('sample').onclick = () => { $('words').value = SAMPLE; };
+  $('flat').onchange = () => { if (current.items.length) generate(current.items); };
   $('pdf').onclick = sharePdf;
   $('copy').onclick = copyLink;
   $('copyInHelp').onclick = copyLink;
@@ -194,6 +196,7 @@ function loadFromLink() {
   if (!saved.text) return;
   $('title').value = saved.title;
   $('words').value = saved.text;
+  $('flat').checked = !saved.grouped;
   generate(parseInput(saved.text));
 }
 

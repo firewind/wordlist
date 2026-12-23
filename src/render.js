@@ -87,11 +87,11 @@ function drawPencil(ctx) {
   ctx.restore();
 }
 
-function drawHeader(ctx, { title, count, abbreviations }) {
+function drawHeader(ctx, { title, count, grouped, abbreviations }) {
   const size = shrink(ctx, title, 590, 36, true, 18);
   drawText(ctx, title, PAGE.width / 2, 140, { size, bold: true, align: 'center', color: '#7030a0' });
-  drawText(ctx, 'Thematic Vocabulary List', 125, 192, { size: 22, bold: true });
-  drawText(ctx, `共 ${count} 个单词，按主题分表`, 125, 232, { size: 16 });
+  drawText(ctx, grouped ? 'Thematic Vocabulary List' : 'Vocabulary List', 125, 192, { size: 22, bold: true });
+  drawText(ctx, `共 ${count} 个单词${grouped ? '，按主题分表' : ''}`, 125, 232, { size: 16 });
   drawText(ctx, '词汇表中的一些缩写：', 125, 270, { size: 16, bold: true });
   abbreviations.forEach((row, r) => row.forEach(([pos, name], c) => {
     drawText(ctx, `${pos}  ${name}`, 125 + c * 197, 308 + r * 38, { size: 16 });

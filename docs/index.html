@@ -23,6 +23,8 @@ h3 { margin: 0 0 8px; font-size: 17px; }
 form { background: #fff; border: 2px solid var(--violet); border-radius: 18px; padding: 16px; }
 label { display: block; margin-bottom: 6px; font-weight: 600; }
 textarea, input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; font: inherit; padding: 10px 12px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; font-weight: 400; cursor: pointer; }
+.check input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--purple); }
 textarea { display: block; resize: vertical; }
 textarea::placeholder, input::placeholder { color: #857599; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 1px; }
@@ -31,7 +33,7 @@ button { min-height: 48px; border: 0; border-radius: 12px; font: inherit; font-w
 .primary:active { background: #55227c; }
 .secondary { width: 100%; background: #fff; color: var(--purple); border: 1px solid var(--line); }
 .link { min-height: 44px; padding: 8px 0; background: none; color: var(--purple); }
-form .primary { margin-top: 16px; }
+form .primary { margin-top: 10px; }
 #result { margin-top: 28px; scroll-margin-top: 12px; }
 #missing { margin-bottom: 16px; padding: 14px; border-radius: 14px; background: #fff6df; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1.3fr); gap: 8px; align-items: center; padding: 6px 0; }
@@ -63,6 +65,7 @@ dialog button + button { margin-top: 10px; }
     <button type="button" class="link" id="sample">填入示例单词</button>
     <label for="title">标题</label>
     <input id="title" maxlength="30" placeholder="我的单词表">
+    <label class="check"><input type="checkbox" id="flat"> 不分类，按输入顺序排成一张表</label>
     <button class="primary">生成单词表</button>
   </form>
   <section id="result" hidden>
@@ -259,6 +262,7 @@ function groupByTopic(entries) {
 // 坐标系取手册 PDF 渲染成 827×1170 时量到的位置
 const PAGE = { width: 827, height: 1170 };
 const TABLE = { left: 117, right: 710, row: 44, gap: 24 };
+const FLAT_TITLE = 'Word List'; // 不分类时唯一一张表的表头
 const TOP = 122;
 const BOTTOM = 1070;
 const POS_NAMES = {
@@ -283,11 +287,12 @@ function toRows({ topic, entries }) {
 }
 
 /** 词条 → 页面数组；每页是若干「表格片段」。measure(text) 返回正文字号下的宽度 */
-function layout({ title, entries, measure }) {
+function layout({ title, entries, measure, grouped = true }) {
   const abbreviations = Object.entries(POS_NAMES).filter(([pos]) => entries.some((e) => e.pos === pos));
-  const header = { title, count: entries.length, abbreviations: chunk(abbreviations, 3) };
+  const header = { title, grouped, count: entries.length, abbreviations: chunk(abbreviations, 3) };
   const state = { pages: [[]], y: 300 + header.abbreviations.length * 40 };
-  const end = groupByTopic(entries).reduce((acc, group) => placeTable(acc, group, measure), state);
+  const groups = grouped ? groupByTopic(entries) : [{ topic: FLAT_TITLE, entries }];
+  const end = groups.reduce((acc, group) => placeTable(acc, group, measure), state);
   return { header, pages: end.pages };
 }
 
@@ -417,11 +422,11 @@ function drawPencil(ctx) {
   ctx.restore();
 }
 
-function drawHeader(ctx, { title, count, abbreviations }) {
+function drawHeader(ctx, { title, count, grouped, abbreviations }) {
   const size = shrink(ctx, title, 590, 36, true, 18);
   drawText(ctx, title, PAGE.width / 2, 140, { size, bold: true, align: 'center', color: '#7030a0' });
-  drawText(ctx, 'Thematic Vocabulary List', 125, 192, { size: 22, bold: true });
-  drawText(ctx, `共 ${count} 个单词，按主题分表`, 125, 232, { size: 16 });
+  drawText(ctx, grouped ? 'Thematic Vocabulary List' : 'Vocabulary List', 125, 192, { size: 22, bold: true });
+  drawText(ctx, `共 ${count} 个单词${grouped ? '，按主题分表' : ''}`, 125, 232, { size: 16 });
   drawText(ctx, '词汇表中的一些缩写：', 125, 270, { size: 16, bold: true });
   abbreviations.forEach((row, r) => row.forEach(([pos, name], c) => {
     drawText(ctx, `${pos}  ${name}`, 125 + c * 197, 308 + r * 38, { size: 16 });
@@ -526,14 +531,14 @@ function buildPdf(images, { width, height }) {
 }
 
 /** 单词表的全部内容都放在网址 # 后面：不经过服务器，发链接就等于发单词表 */
-function encodeState({ title, items }) {
+function encodeState({ title, items, grouped = true }) {
   const words = items.map(({ word, pos, meaning }) => (meaning ? `${word}=${pos ?? ''}${meaning}` : word)).join('\n');
-  return `#${new URLSearchParams({ t: title, w: words })}`;
+  return `#${new URLSearchParams({ t: title, ...(grouped ? {} : { g: '0' }), w: words })}`;
 }
 
 function decodeState(hash) {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  return { title: params.get('t') ?? '', text: params.get('w') ?? '' };
+  return { title: params.get('t') ?? '', text: params.get('w') ?? '', grouped: params.get('g') !== '0' };
 }
 
 
@@ -615,11 +620,12 @@ async function generate(items, { scroll = false } = {}) {
 
 function draw(items, entries, searching) {
   const title = $('title').value.trim() || DEFAULT_TITLE;
+  const grouped = !$('flat').checked;
   try {
-    const images = renderPages(layout({ title, entries, measure }));
+    const images = renderPages(layout({ title, entries, measure, grouped }));
     current = { title, items, images };
     showResult(entries, images, searching);
-    const state = encodeState({ title, items });
+    const state = encodeState({ title, items, grouped });
     history.replaceState(null, '', state);
     remember(state);
     return true;
@@ -722,6 +728,7 @@ function start() {
     generate(parseInput($('words').value), { scroll: true });
   };
   $('sample').onclick = () => { $('words').value = SAMPLE; };
+  $('flat').onchange = () => { if (current.items.length) generate(current.items); };
   $('pdf').onclick = sharePdf;
   $('copy').onclick = copyLink;
   $('copyInHelp').onclick = copyLink;
@@ -755,6 +762,7 @@ function loadFromLink() {
   if (!saved.text) return;
   $('title').value = saved.title;
   $('words').value = saved.text;
+  $('flat').checked = !saved.grouped;
   generate(parseInput(saved.text));
 }
 
