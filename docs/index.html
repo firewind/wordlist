@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237030a0'/%3E%3Cpath d='M7 9h18M7 16h18M7 23h11' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="单词表">
+<meta name="theme-color" content="#f3ebff">
+<title>单词表生成器</title>
+<style>:root { --purple: #7030a0; --violet: #9b55fa; --wash: #f3ebff; --line: #d9c6f5; --ink: #241833; --soft: #6b5a80; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--wash); color: var(--ink); font: 17px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 640px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+h1 { margin: 4px 0 16px; font-size: 28px; line-height: 1.2; color: var(--purple); }
+h2 { margin: 0 0 12px; font-size: 21px; line-height: 1.3; }
+h3 { margin: 0 0 8px; font-size: 17px; }
+form { background: #fff; border: 2px solid var(--violet); border-radius: 18px; padding: 16px; }
+label { display: block; margin-bottom: 6px; font-weight: 600; }
+textarea, input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; font: inherit; padding: 10px 12px; }
+textarea { display: block; resize: vertical; }
+textarea::placeholder, input::placeholder { color: #857599; }
+:focus-visible { outline: 3px solid var(--violet); outline-offset: 1px; }
+button { min-height: 48px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; padding: 10px 16px; cursor: pointer; }
+.primary { width: 100%; background: var(--purple); color: #fff; }
+.primary:active { background: #55227c; }
+.secondary { width: 100%; background: #fff; color: var(--purple); border: 1px solid var(--line); }
+.link { min-height: 44px; padding: 8px 0; background: none; color: var(--purple); }
+form .primary { margin-top: 16px; }
+#result { margin-top: 28px; scroll-margin-top: 12px; }
+#missing { margin-bottom: 16px; padding: 14px; border-radius: 14px; background: #fff6df; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1.3fr); gap: 8px; align-items: center; padding: 6px 0; }
+.row .word { overflow-wrap: anywhere; }
+.row select { padding: 10px 6px; }
+.row .link { grid-column: 1 / -1; justify-self: start; padding-top: 0; }
+.actions { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+#install { margin-top: 24px; }
+#saveHint, #install { color: var(--soft); margin: 12px 0; }
+#pages img { display: block; width: 100%; aspect-ratio: 827 / 1170; margin-bottom: 14px; border-radius: 6px; -webkit-touch-callout: default; }
+details { background: #fff; border-radius: 14px; padding: 4px 14px; }
+summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--purple); cursor: pointer; }
+summary::before { content: "＋"; margin-right: 8px; }
+details[open] summary::before { content: "－"; }
+dialog { width: min(92vw, 420px); border: 0; border-radius: 18px; padding: 20px; color: var(--ink); }
+dialog::backdrop { background: rgba(36, 24, 51, .55); }
+dialog button + button { margin-top: 10px; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 88vw; padding: 10px 18px; border-radius: 12px; background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>单词表生成器</h1>
+  <form id="form">
+    <label for="words">单词</label>
+    <textarea id="words" rows="7" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="leaf, put out, elephant&#10;用逗号或换行隔开。想自己定中文，就写：leaf n. 树叶"></textarea>
+    <button type="button" class="link" id="sample">填入示例单词</button>
+    <label for="title">标题</label>
+    <input id="title" maxlength="30" placeholder="我的单词表">
+    <button class="primary">生成单词表</button>
+  </form>
+  <section id="result" hidden>
+    <h2 id="summary"></h2>
+    <div id="missing" hidden>
+      <h3 id="missingTitle"></h3>
+      <div id="missingRows"></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="pdf">保存或打印 PDF</button>
+      <button type="button" class="secondary" id="copy">复制链接</button>
+    </div>
+    <p id="saveHint"></p>
+    <div id="pages"></div>
+    <details><summary>修改中文或词性</summary><div id="allRows"></div></details>
+  </section>
+  <p id="install" hidden>装到手机：在 Safari 点「分享」，选「添加到主屏幕」。以后像 App 一样打开，断网也能用。</p>
+</main>
+<dialog id="wechatHelp">
+  <h2>用 Safari 保存 PDF</h2>
+  <p>微信里不能直接保存 PDF。点右上角 <b>···</b>，选「在浏览器打开」，再点一次「保存或打印 PDF」。</p>
+  <p>打开后单词没带过去的话，复制链接，粘贴到 Safari 地址栏。</p>
+  <button type="button" class="primary" id="copyInHelp">复制链接</button>
+  <button type="button" class="secondary" id="closeHelp">关闭</button>
+</dialog>
+<div id="toast" role="status"></div>
+<script type="module">// 自建儿童词典：主题 → 「单词=词性.中文」。同一个词只归一个主题，先出现的优先。
+// 主题名称和顺序沿用《剑少三级词汇手册》，另加「数字与数学」「动词」「其他词汇」。
+const RAW_DICT = [
+['Preposition', `in=prep.在…里面;on=prep.在…上面;below=prep.在…下面;above=prep.在…上空;under=prep.在…正下方;next to=phr.在…旁边;in front of=phr.在…前面;between=prep.在…中间;behind=prep.在…后面;at=prep.在;by=prep.在…旁；乘;for=prep.为了;from=prep.从;to=prep.到；向;with=prep.和…一起;of=prep.…的;off=prep.离开;into=prep.进入;out of=phr.从…出来;over=prep.越过;through=prep.穿过;across=prep.横穿;along=prep.沿着;around=prep.围绕;near=prep.在…附近;opposite=prep.在…对面;inside=prep.在…里面;outside=prep.在…外面;up=prep.向上;down=prep.向下;about=prep.关于;after=prep.在…之后;before=prep.在…之前;during=prep.在…期间;until=prep.直到;without=prep.没有;like=prep.像;against=prep.靠着；反对;among=prep.在…之中;past=prep.经过;since=prep.自从`],
+['Animals', `animal=n.动物;insect=n.昆虫;fly=n.苍蝇;spider=n.蜘蛛;butterfly=n.蝴蝶;camel=n.骆驼;swan=n.天鹅;octopus=n.章鱼;dinosaur=n.恐龙;bug=n.虫子;opossum=n.负鼠;hamster=n.仓鼠;orangutan=n.红毛猩猩;elephant=n.大象;crab=n.螃蟹;squirrel=n.松鼠;mouse=n.老鼠（单数）;mice=n.老鼠（复数）;eagle=n.鹰;hive=n.蜂巢;ant=n.蚂蚁;bat=n.蝙蝠;bear=n.熊;bee=n.蜜蜂;beetle=n.甲虫;bird=n.鸟;cat=n.猫;kitten=n.小猫;chick=n.小鸡;cow=n.奶牛;crocodile=n.鳄鱼;alligator=n.短吻鳄;deer=n.鹿;dog=n.狗;puppy=n.小狗;dolphin=n.海豚;donkey=n.驴;dragon=n.龙;duck=n.鸭子;fox=n.狐狸;frog=n.青蛙;toad=n.蟾蜍;giraffe=n.长颈鹿;goat=n.山羊;goose=n.鹅（单数）;geese=n.鹅（复数）;gorilla=n.大猩猩;hen=n.母鸡;rooster=n.公鸡;hippo=n.河马;horse=n.马;pony=n.小马;jellyfish=n.水母;kangaroo=n.袋鼠;koala=n.考拉;lion=n.狮子;lizard=n.蜥蜴;monkey=n.猴子;ox=n.公牛;owl=n.猫头鹰;panda=n.熊猫;parrot=n.鹦鹉;peacock=n.孔雀;penguin=n.企鹅;pet=n.宠物;pig=n.猪;polar bear=n.北极熊;rabbit=n.兔子;bunny=n.小兔子;raccoon=n.浣熊;rat=n.大老鼠;rhino=n.犀牛;seal=n.海豹;shark=n.鲨鱼;sheep=n.绵羊;skunk=n.臭鼬;snail=n.蜗牛;snake=n.蛇;starfish=n.海星;tiger=n.老虎;tortoise=n.陆龟;turtle=n.海龟;turkey=n.火鸡;whale=n.鲸鱼;wolf=n.狼;worm=n.虫；蚯蚓;zebra=n.斑马;hedgehog=n.刺猬;beaver=n.河狸;otter=n.水獭;moose=n.驼鹿;reindeer=n.驯鹿;cheetah=n.猎豹;leopard=n.豹子;ladybug=n.瓢虫;ladybird=n.瓢虫;mosquito=n.蚊子;dragonfly=n.蜻蜓;grasshopper=n.蚱蜢;cricket=n.蟋蟀；板球;caterpillar=n.毛毛虫;firefly=n.萤火虫;moth=n.飞蛾;crow=n.乌鸦;pigeon=n.鸽子;robin=n.知更鸟;ostrich=n.鸵鸟;flamingo=n.火烈鸟;lobster=n.龙虾;shrimp=n.虾;squid=n.鱿鱼;seahorse=n.海马;mole=n.鼹鼠;chipmunk=n.花栗鼠;porcupine=n.豪猪;sloth=n.树懒;chimpanzee=n.黑猩猩;bull=n.公牛;calf=n.小牛;lamb=n.小羊；羊肉;nest=n.鸟巢;egg=n.蛋;wing=n.翅膀;tail=n.尾巴;feather=n.羽毛;fur=n.皮毛;paw=n.爪子;claw=n.爪；钳;beak=n.鸟嘴;shell=n.贝壳;web=n.网;cage=n.笼子;zookeeper=n.动物园管理员;creature=n.生物;wild=adj.野生的;extinct=adj.灭绝的`],
+['Clothes and Accessories', `clothes=n.衣服;bag=n.书包;belt=n.腰带;boots=n.靴子;cap=n.棒球帽;coat=n.外套;dress=n.连衣裙;glasses=n.眼镜;glove=n.手套;gloves=n.手套;hat=n.帽子;jacket=n.夹克衫;pocket=n.口袋;purse=n.女士钱包;ring=n.戒指;shirt=n.衬衫;shoes=n.鞋子;shoe=n.鞋;shorts=n.短裤;skirt=n.短裙;sweater=n.毛衣;trousers=n.裤子;t-shirt=n.T恤衫;umbrella=n.雨伞;sneakers=n.运动鞋;jeans=n.牛仔裤;pants=n.裤子;socks=n.袜子;sock=n.袜子;scarf=n.围巾;handbag=n.手提包;helmet=n.头盔;pyjamas=n.睡衣;pajamas=n.睡衣;uniform=n.制服;suit=n.西装;tie=n.领带;vest=n.背心;button=n.纽扣;zipper=n.拉链;mittens=n.连指手套;sandals=n.凉鞋;slippers=n.拖鞋;raincoat=n.雨衣;swimsuit=n.泳衣;costume=n.戏服；服装;necklace=n.项链;bracelet=n.手镯;earring=n.耳环;crown=n.王冠;sunglasses=n.太阳镜;backpack=n.双肩包;wallet=n.钱包;mask=n.面具；口罩;collar=n.衣领;sleeve=n.袖子;lace=n.鞋带；花边;wear=v.穿；戴;put on=phr.穿上;take off=phr.脱下；起飞;get dressed=phr.穿好衣服`],
+['Colour', `colour=n.颜色;color=n.颜色;gold=adj.金色的;silver=adj.银色的;brown=adj.棕色的;blonde=adj.（发色）金色的;fair=adj.（发色）浅色的;red=adj.红色的;yellow=adj.黄色的;blue=adj.蓝色的;green=adj.绿色的;grey=adj.灰色的;gray=adj.灰色的;orange=adj.橙色的;pink=adj.粉色的;white=adj.白色的;purple=adj.紫色的;black=adj.黑色的;spot=n.斑点;spotted=adj.有斑点的;stripe=n.条纹;striped=adj.有条纹的;rainbow=n.彩虹;violet=adj.紫罗兰色的;colourful=adj.五颜六色的;colorful=adj.五颜六色的`],
+['Family and Friends', `family=n.家庭;brother=n.兄弟;sister=n.姐妹;child=n.孩子（单数）;children=n.孩子（复数）;cousin=n.表（堂）兄弟姐妹;daughter=n.女儿;son=n.儿子;friend=n.朋友;grandchild=n.孙辈;granddaughter=n.（外）孙女;grandson=n.（外）孙子;grandfather=n.（外）祖父;grandmother=n.（外）祖母;grandpa=n.爷爷；外公;grandma=n.奶奶；外婆;grandparent=n.（外）祖父母;husband=n.丈夫;wife=n.妻子;married=adj.已婚的;mr=n.先生;mrs=n.夫人，太太;visitor=n.访客，游客;parents=n.父母;parent=n.父亲或母亲;father=n.父亲;mother=n.母亲;dad=n.爸爸;daddy=n.爸爸;mum=n.妈妈;mom=n.妈妈;mummy=n.妈妈;mommy=n.妈妈;uncle=n.叔叔；舅舅;aunt=n.阿姨；姑姑;nephew=n.侄子；外甥;niece=n.侄女；外甥女;baby=n.婴儿;boy=n.男孩;girl=n.女孩;man=n.男人（单数）;men=n.男人（复数）;woman=n.女人（单数）;women=n.女人（复数）;person=n.人;people=n.人们;kid=n.小孩;adult=n.成年人;teenager=n.青少年;neighbour=n.邻居;neighbor=n.邻居;guest=n.客人;classmate=n.同学;teammate=n.队友;partner=n.伙伴;twin=n.双胞胎之一;name=n.名字;surname=n.姓;age=n.年龄;group=n.小组;lady=n.女士;gentleman=n.先生;stranger=n.陌生人;love=v.爱;hug=v.拥抱;kiss=v.亲吻`],
+['Body and Health', `body=n.身体;accident=n.事故，意外;ambulance=n.救护车;arm=n.手臂;back=n.后背;check=v.检查;chemist=n.药剂师;cough=n.咳嗽;dentist=n.牙医;dizzy=adj.头晕的;eye=n.眼睛;ear=n.耳朵;earache=n.耳朵疼;finger=n.手指;foot=n.脚（单数）;feet=n.脚（复数）;head=n.头;headache=n.头疼;hair=n.头发;hand=n.手;hospital=n.医院;hurt=v.受伤，伤害;leg=n.腿;lap=n.大腿（坐姿）;lip=n.嘴唇;medicine=n.药物;mouth=n.嘴;neck=n.脖子;nose=n.鼻子;pill=n.药片;sick=adj.生病的;ill=adj.生病的;stomach=n.胃;tooth=n.牙齿（单数）;teeth=n.牙齿（复数）;toothbrush=n.牙刷;toothache=n.牙疼;toothpaste=n.牙膏;tongue=n.舌头;skin=n.皮肤;snore=v.打呼噜;nap=n.小睡，午睡;beard=n.胡须;moustache=n.小胡子;blood=n.血;bone=n.骨头;brain=n.大脑;heart=n.心脏;chest=n.胸部;cheek=n.脸颊;chin=n.下巴;elbow=n.手肘;eyebrow=n.眉毛;face=n.脸;forehead=n.额头;knee=n.膝盖;ankle=n.脚踝;muscle=n.肌肉;nail=n.指甲；钉子;shoulder=n.肩膀;thumb=n.拇指;toe=n.脚趾;throat=n.喉咙;wrist=n.手腕;waist=n.腰;lung=n.肺;fever=n.发烧;flu=n.流感;temperature=n.温度；体温;health=n.健康;healthy=adj.健康的;pain=n.疼痛;sore=adj.疼痛的;stomach-ache=n.胃疼;stomachache=n.胃疼;x-ray=n.X光;bandage=n.绷带;patient=n.病人;sneeze=v.打喷嚏;breathe=v.呼吸;sleep=v.睡觉;rest=v.休息;yawn=v.打哈欠;asleep=adj.睡着的;awake=adj.醒着的;wake up=phr.醒来;blind=adj.失明的;deaf=adj.失聪的`],
+['Food and Drinks', `food=n.食物;beef=n.牛肉;beefsteak=n.牛排;steak=n.牛排;biscuit=n.饼干;barbecue=n.烧烤;butter=n.黄油;bottle=n.瓶子;bowl=n.碗;breakfast=n.早餐;burger=n.汉堡包;hamburger=n.汉堡包;cookie=n.曲奇;cheese=n.奶酪;chicken=n.鸡肉；鸡;chocolate=n.巧克力;chips=n.炸薯条;coffee=n.咖啡;dinner=n.晚餐;dish=n.盘子；菜;drink=n.饮料;fish=n.鱼；鱼肉;flour=n.面粉;fork=n.叉子;fried=adj.油炸的;ham=n.火腿;ice cream=n.冰淇淋;jam=n.果酱;juice=n.果汁;knife=n.刀子;lemonade=n.柠檬水;meal=n.一顿饭;meat=n.肉;milk=n.牛奶;mutton=n.羊肉;pepper=n.胡椒;pizza=n.比萨饼;plate=n.盘子;pork=n.猪肉;pasta=n.意大利面;sandwich=n.三明治;salt=n.盐;soup=n.汤;smell=v.闻;snack=n.零食;spoon=n.勺子;sugar=n.糖;sweet=adj.甜的;sausage=n.香肠;water=n.水;papaya=n.木瓜;apple=n.苹果;banana=n.香蕉;pear=n.梨;peach=n.桃子;grape=n.葡萄;grapes=n.葡萄;lemon=n.柠檬;lime=n.青柠;mango=n.芒果;pineapple=n.菠萝;coconut=n.椰子;kiwi=n.猕猴桃;watermelon=n.西瓜;melon=n.甜瓜;strawberry=n.草莓;blueberry=n.蓝莓;raspberry=n.树莓;cherry=n.樱桃;plum=n.李子;berry=n.浆果;fruit=n.水果;vegetable=n.蔬菜;bean=n.豆子;beans=n.豆子;pea=n.豌豆;peas=n.豌豆;carrot=n.胡萝卜;cabbage=n.卷心菜;broccoli=n.西兰花;cucumber=n.黄瓜;corn=n.玉米;eggplant=n.茄子;lettuce=n.生菜;mushroom=n.蘑菇;onion=n.洋葱;olives=n.橄榄;olive=n.橄榄;potato=n.土豆;pumpkin=n.南瓜;spinach=n.菠菜;tomato=n.西红柿;garlic=n.大蒜;salad=n.沙拉;bread=n.面包;toast=n.烤面包片;cake=n.蛋糕;pancake=n.煎饼;pie=n.馅饼;cereal=n.麦片;muesli=n.什锦麦片;candy=n.糖果;honey=n.蜂蜜;yogurt=n.酸奶;yoghurt=n.酸奶;noodles=n.面条;rice=n.米饭;dumpling=n.饺子;fries=n.薯条;popcorn=n.爆米花;nut=n.坚果;peanut=n.花生;sauce=n.酱汁;oil=n.油;bacon=n.培根;tea=n.茶;soda=n.汽水;lunch=n.午餐;supper=n.晚餐;picnic=n.野餐;chopsticks=n.筷子;cup=n.杯子;mug=n.马克杯;glass=n.玻璃杯；玻璃;pan=n.平底锅;pot=n.锅；罐;menu=n.菜单;recipe=n.食谱;piece=n.片；块;slice=n.薄片;hungry=adj.饥饿的;thirsty=adj.口渴的;delicious=adj.美味的;yummy=adj.好吃的;salty=adj.咸的;sour=adj.酸的;bitter=adj.苦的;spicy=adj.辣的;fresh=adj.新鲜的;eat=v.吃;bake=v.烘烤;boil=v.煮沸;fry=v.油炸;cook=v.烹饪;taste=v.品尝;feed=v.喂养;chew=v.咀嚼;swallow=v.吞咽`],
+['Home', `home=n.家;house=n.房子;brush=n.刷子;bathroom=n.浴室;bedroom=n.卧室;blanket=n.毯子;bookshelf=n.书架;bookcase=n.书柜;chair=n.椅子;comb=n.梳子;cooker=n.炉灶;kitchen=n.厨房;key=n.钥匙;letter=n.信件；字母;living room=n.客厅;shelf=n.架子;soap=n.肥皂;diary=n.日记;dining room=n.餐厅;door=n.门;envelope=n.信封;fridge=n.冰箱;refrigerator=n.冰箱;floor=n.地板；楼层;flat=n.公寓;apartment=n.公寓;garage=n.车库;sink=n.水槽;stamp=n.邮票;telephone=n.电话;phone=n.电话;toilet=n.卫生间;towel=n.毛巾;upstairs=adv.在楼上;downstairs=adv.在楼下;closet=n.衣橱;wardrobe=n.衣柜;cupboard=n.橱柜;drawer=n.抽屉;armchair=n.扶手椅;sofa=n.沙发;couch=n.长沙发;table=n.桌子;desk=n.书桌;bed=n.床;pillow=n.枕头;sheet=n.床单；纸张;bath=n.浴缸；洗澡;bathtub=n.浴缸;shower=n.淋浴；阵雨;mirror=n.镜子;clock=n.时钟;lamp=n.台灯;light=n.灯；光;candle=n.蜡烛;carpet=n.地毯;rug=n.小地毯;mat=n.垫子;curtain=n.窗帘;window=n.窗户;wall=n.墙;roof=n.屋顶;ceiling=n.天花板;stairs=n.楼梯;hall=n.门厅；大厅;room=n.房间;basement=n.地下室;attic=n.阁楼;balcony=n.阳台;chimney=n.烟囱;fence=n.篱笆;gate=n.大门;yard=n.院子;lift=n.电梯;elevator=n.电梯;oven=n.烤箱;stove=n.炉子;microwave=n.微波炉;washing machine=n.洗衣机;television=n.电视;tv=n.电视;radio=n.收音机;fan=n.风扇;heater=n.加热器;broom=n.扫帚;bucket=n.水桶;basket=n.篮子;box=n.盒子;bin=n.垃圾桶;trash=n.垃圾;rubbish=n.垃圾;vase=n.花瓶;tap=n.水龙头;step=n.台阶；步;address=n.地址;furniture=n.家具;scissors=n.剪刀;hammer=n.锤子;ladder=n.梯子;rope=n.绳子;string=n.细绳;needle=n.针;tool=n.工具;battery=n.电池;photo=n.照片;picture=n.图画；照片;painting=n.画`],
+['Material', `metal=adj.金属的;plastic=adj.塑料的;paper=n.纸;wood=n.木头;wool=n.羊毛;wooden=adj.木制的;cotton=n.棉花;leather=n.皮革;silk=n.丝绸;stone=n.石头;brick=n.砖;iron=n.铁;steel=n.钢;rubber=n.橡胶；橡皮;cardboard=n.硬纸板;cloth=n.布;clay=n.黏土;copper=n.铜;card=n.卡片;material=n.材料;diamond=n.钻石`],
+['Places and Direction', `place=n.地方;airport=n.机场;bookshop=n.书店;bookstore=n.书店;bank=n.银行;building=n.建筑;bridge=n.桥;bus station=n.公交车站;bus stop=n.公交站;cafe=n.咖啡馆;café=n.咖啡馆;castle=n.城堡;church=n.教堂;center=n.中心;centre=n.中心;cinema=n.电影院;circus=n.马戏团;club=n.俱乐部;city=n.城市;country=n.国家；乡下;countryside=n.乡村;corner=n.角落;factory=n.工厂;fire station=n.消防站;farm=n.农场;garden=n.花园;hotel=n.宾馆;library=n.图书馆;London=n.伦敦;museum=n.博物馆;market=n.市场;restaurant=n.餐馆;sports centre=n.体育中心;supermarket=n.超市;police station=n.警察局;station=n.车站;stop=n.车站;theatre=n.剧院;theater=n.剧院;post office=n.邮局;park=n.公园;village=n.村庄;zoo=n.动物园;aquarium=n.水族馆;location=n.位置;zone=n.区域;tunnel=n.隧道;town=n.城镇;shop=n.商店;store=n.商店;shopping centre=n.购物中心;mall=n.购物中心;street=n.街道;road=n.道路;path=n.小路;square=n.广场；正方形;playground=n.操场;swimming pool=n.游泳池;pool=n.水池;stadium=n.体育场;gym=n.体育馆;skyscraper=n.摩天大楼;tower=n.塔;palace=n.宫殿;temple=n.寺庙;pyramid=n.金字塔;university=n.大学;office=n.办公室;clinic=n.诊所;pharmacy=n.药店;bakery=n.面包店;barn=n.谷仓;lighthouse=n.灯塔;harbour=n.港口;harbor=n.港口;airplane museum=n.航空博物馆;funfair=n.游乐场;theme park=n.主题公园;tent=n.帐篷;ground=n.地面;map=n.地图;sign=n.标志;entrance=n.入口;exit=n.出口;way=n.路；方法;left=n.左边;right=n.右边;east=n.东方;south=n.南方;west=n.西方;north=n.北方;top=n.顶部;bottom=n.底部;middle=n.中间;side=n.边;front=n.前面;straight on=phr.直走;turn left=phr.左转;turn right=phr.右转;here=adv.这里;there=adv.那里;area=n.地区;China=n.中国;England=n.英国；英格兰;America=n.美国；美洲;Australia=n.澳大利亚;Canada=n.加拿大;Beijing=n.北京;capital=n.首都`],
+['School', `school=n.学校;art=n.艺术;Chinese=n.中文;college=n.学院;competition=n.竞赛;dictionary=n.字典;exam=n.考试;test=n.测验;English=n.英语;flag=n.旗帜;glue=n.胶水;history=n.历史;high school=n.高中;geography=n.地理;subject=n.科目;teacher=n.教师;language=n.语言;maths=n.数学;math=n.数学;middle school=n.初中;music=n.音乐;primary school=n.小学;rucksack=n.背包;science=n.科学;student=n.学生;pupil=n.小学生;rhyme=n.押韵；童谣;book=n.书;notebook=n.笔记本;pen=n.钢笔;pencil=n.铅笔;pencil case=n.铅笔盒;eraser=n.橡皮;ruler=n.尺子;crayon=n.蜡笔;marker=n.记号笔;chalk=n.粉笔;board=n.黑板；木板;blackboard=n.黑板;whiteboard=n.白板;computer=n.电脑;laptop=n.笔记本电脑;tablet=n.平板电脑;keyboard=n.键盘;screen=n.屏幕;internet=n.互联网;website=n.网站;email=n.电子邮件;classroom=n.教室;class=n.班级；课;lesson=n.课;homework=n.家庭作业;project=n.课题;question=n.问题;answer=n.答案;problem=n.问题;mistake=n.错误;word=n.单词;sentence=n.句子;paragraph=n.段落;page=n.页;alphabet=n.字母表;spelling=n.拼写;story=n.故事;poem=n.诗;tale=n.故事；传说;fairy tale=n.童话;comic=n.漫画;magazine=n.杂志;newspaper=n.报纸;chapter=n.章节;title=n.标题;cover=n.封面;author=n.作者;character=n.人物；角色;idea=n.主意;example=n.例子;information=n.信息;fact=n.事实;topic=n.话题;timetable=n.课程表;term=n.学期;grade=n.年级；成绩;gluestick=n.固体胶;glue stick=n.固体胶;prize=n.奖品;experiment=n.实验;globe=n.地球仪;shape=n.形状;line=n.线；队伍;read=v.阅读;write=v.写;spell=v.拼写;draw=v.画画;learn=v.学习;study=v.学习;teach=v.教;colour in=phr.涂色;listen=v.听;speak=v.说;ask=v.问;explain=v.解释;repeat=v.重复;practise=v.练习;practice=v.练习;pronounce=v.发音`],
+['Numbers and Maths', `number=n.数字；号码;zero=num.零;one=num.一;two=num.二;three=num.三;four=num.四;five=num.五;six=num.六;seven=num.七;eight=num.八;nine=num.九;ten=num.十;eleven=num.十一;twelve=num.十二;thirteen=num.十三;fourteen=num.十四;fifteen=num.十五;sixteen=num.十六;seventeen=num.十七;eighteen=num.十八;nineteen=num.十九;twenty=num.二十;thirty=num.三十;forty=num.四十;fifty=num.五十;sixty=num.六十;seventy=num.七十;eighty=num.八十;ninety=num.九十;hundred=num.一百;thousand=num.一千;million=num.一百万;billion=num.十亿;first=num.第一;second=num.第二;third=num.第三;fourth=num.第四;fifth=num.第五;sixth=num.第六;seventh=num.第七;eighth=num.第八;ninth=num.第九;tenth=num.第十;last=adj.最后的;digit=n.数字（0–9）;odd=adj.奇数的;even=adj.偶数的;total=n.总数;sum=n.总和;add=v.加;subtract=v.减;multiply=v.乘;divide=v.除;plus=prep.加;minus=prep.减;equal=adj.相等的;equals=v.等于;count=v.数数;measure=v.测量;half=n.一半;quarter=n.四分之一;pair=n.一双;dozen=n.一打（十二个）;circle=n.圆形;triangle=n.三角形;rectangle=n.长方形;oval=n.椭圆形;cube=n.立方体;graph=n.图表;pattern=n.规律；图案;metre=n.米;meter=n.米;centimetre=n.厘米;kilometre=n.千米;kilogram=n.千克;gram=n.克;inch=n.英寸;price=n.价格;money=n.钱;coin=n.硬币;dollar=n.美元;pound=n.英镑；磅;cent=n.分;both=pron.两者都;double=adj.双倍的;once=adv.一次;twice=adv.两次;amount=n.数量`],
+['Time', `time=n.时间;afternoon=n.下午;autumn=n.秋天;fall=n.秋天;birthday=n.生日;century=n.世纪;day=n.天;evening=n.傍晚;holiday=n.节假日;vacation=n.假期;month=n.月;morning=n.早晨;night=n.晚上;noon=n.中午;midday=n.正午;midnight=n.午夜;spring=n.春天;summer=n.夏天;winter=n.冬天;season=n.季节;week=n.星期;weekend=n.周末;year=n.年;Monday=n.星期一;Tuesday=n.星期二;Wednesday=n.星期三;Thursday=n.星期四;Friday=n.星期五;Saturday=n.星期六;Sunday=n.星期日;January=n.一月;February=n.二月;March=n.三月;April=n.四月;May=n.五月;June=n.六月;July=n.七月;August=n.八月;September=n.九月;October=n.十月;November=n.十一月;December=n.十二月;period=n.一段时间；句号;hour=n.小时;minute=n.分钟;moment=n.片刻;date=n.日期;calendar=n.日历;today=adv.今天;tomorrow=adv.明天;yesterday=adv.昨天;tonight=adv.今晚;now=adv.现在;then=adv.然后;later=adv.后来;soon=adv.很快;early=adv.早;late=adj.迟到的;always=adv.总是;usually=adv.通常;often=adv.经常;sometimes=adv.有时;never=adv.从不;ever=adv.曾经;already=adv.已经;yet=adv.还（没）;just=adv.刚刚;ago=adv.以前;again=adv.再一次;daily=adj.每天的;o'clock=adv.…点钟;a.m.=adv.上午;p.m.=adv.下午;future=n.未来;Christmas=n.圣诞节;Halloween=n.万圣节;Easter=n.复活节;Thanksgiving=n.感恩节;New Year=n.新年;festival=n.节日`],
+['Sports and Leisure', `sport=n.运动;sports=n.运动;baseball=n.棒球;basketball=n.篮球;beach=n.沙滩;bike=n.自行车;bicycle=n.自行车;boat=n.小船;camera=n.照相机;camp=n.营地;catch=v.接住；捕捉;climb=v.攀登;drum=n.鼓;football=n.足球;soccer=n.足球;game=n.游戏;golf=n.高尔夫;hockey=n.曲棍球;kick=v.踢;program=n.节目；程序;programme=n.节目;player=n.选手;horse-riding=n.骑马;score=n.分数;sailing=n.帆船运动;skiing=n.滑雪;skating=n.滑冰;sledge=n.雪橇;sled=n.雪橇;snowman=n.雪人;swing=n.秋千;swimming=n.游泳;table tennis=n.乒乓球;tennis=n.网球;torch=n.手电筒；火炬;team=n.队伍;throw=v.扔;volleyball=n.排球;watch=n.手表;winner=n.获胜者;parade=n.游行;fireworks=n.烟花;auction=n.拍卖;mural=n.壁画;clue=n.线索;ball=n.球;balloon=n.气球;badminton=n.羽毛球;bat and ball=n.球棒和球;bounce=v.弹起;chess=n.国际象棋;doll=n.洋娃娃;toy=n.玩具;teddy bear=n.泰迪熊;robot=n.机器人;puzzle=n.拼图；谜题;kite=n.风筝;skateboard=n.滑板;skateboarding=n.滑板运动;roller skates=n.旱冰鞋;ice skates=n.冰鞋;snowball=n.雪球;snowboard=n.滑雪板;surfing=n.冲浪;fishing=n.钓鱼;hiking=n.徒步;camping=n.露营;race=n.赛跑;goal=n.进球；目标;net=n.网;racket=n.球拍;match=n.比赛;practice match=n.练习赛;medal=n.奖牌;guitar=n.吉他;piano=n.钢琴;violin=n.小提琴;flute=n.长笛;trumpet=n.小号;instrument=n.乐器;song=n.歌曲;band=n.乐队;concert=n.音乐会;film=n.电影;movie=n.电影;cartoon=n.动画片;party=n.聚会;present=n.礼物;gift=n.礼物;hobby=n.爱好;magic=n.魔法;trick=n.戏法；把戏;show=n.表演;play=v.玩;dance=v.跳舞;sing=v.唱歌;swim=v.游泳;skate=v.滑冰;ski=v.滑雪;sail=v.航行;ride=v.骑;run=v.跑;jump=v.跳;hop=v.单脚跳;skip=v.跳绳；跳过;hide=v.躲藏;win=v.赢;lose=v.输；丢失;paint=v.绘画;slide=n.滑梯;treasure=n.宝藏;pirate=n.海盗;monster=n.怪物;ghost=n.幽灵;witch=n.女巫;fairy=n.仙女;giant=n.巨人;joke=n.笑话;poster=n.海报;chalk drawing=n.粉笔画;prize draw=n.抽奖;statue=n.雕像;video=n.视频;quiz=n.小测验;cartwheel=n.侧手翻`],
+['Jobs and Work', `job=n.工作;work=v.工作;actor=n.男演员;actress=n.女演员;artist=n.艺术家;astronaut=n.宇航员;businessman=n.商人;businesswoman=n.女商人;company=n.公司;doctor=n.医生;driver=n.司机;engineer=n.工程师;footballer=n.足球运动员;fireman=n.消防员;firefighter=n.消防员;journalist=n.记者;reporter=n.记者;king=n.国王;mechanic=n.机械工;nurse=n.护士;photographer=n.摄影师;painter=n.画家;pilot=n.飞行员;prince=n.王子;princess=n.公主;queen=n.女王;singer=n.歌手;secretary=n.秘书;waiter=n.男服务员;waitress=n.女服务员;policeman=n.警察;police officer=n.警察;police=n.警察;tennis player=n.网球运动员;farmer=n.农民;scientist=n.科学家;writer=n.作家;dancer=n.舞者;musician=n.音乐家;clown=n.小丑;chef=n.厨师长;baker=n.面包师;builder=n.建筑工人;carpenter=n.木匠;vet=n.兽医;lawyer=n.律师;judge=n.法官;soldier=n.士兵;sailor=n.水手;postman=n.邮递员;mail carrier=n.邮递员;librarian=n.图书管理员;coach=n.教练;gardener=n.园丁;hairdresser=n.理发师;barber=n.理发师;cleaner=n.清洁工;manager=n.经理;boss=n.老板;worker=n.工人;fisherman=n.渔夫;detective=n.侦探;designer=n.设计师;explorer=n.探险家;inventor=n.发明家;knight=n.骑士;president=n.总统;meeting=n.会议;news=n.新闻;volunteer=n.志愿者;captain=n.船长；队长;hero=n.英雄;thief=n.小偷`],
+['Travel and Transport', `travel=v.旅行;arrive=v.到达;bus=n.公交车;car=n.小汽车;flight=n.航班;helicopter=n.直升飞机;jeep=n.吉普车;lorry=n.卡车;truck=n.卡车;luggage=n.行李;mile=n.英里;plane=n.飞机;airplane=n.飞机;police car=n.警车;suitcase=n.行李箱;subway=n.地铁;underground=n.地铁;ticket=n.票;traffic=n.交通;train=n.火车;railway=n.铁路;traffic lights=n.交通灯;traffic light=n.交通灯;wheel=n.车轮;taxi=n.出租车;motorbike=n.摩托车;motorcycle=n.摩托车;scooter=n.滑板车;ship=n.轮船;ferry=n.渡轮;submarine=n.潜水艇;rocket=n.火箭;spaceship=n.宇宙飞船;tractor=n.拖拉机;van=n.面包车;fire engine=n.消防车;fire truck=n.消防车;tram=n.有轨电车;canoe=n.独木舟;raft=n.木筏;hot-air balloon=n.热气球;platform=n.站台;passport=n.护照;passenger=n.乘客;journey=n.旅程;trip=n.旅行;tour=n.游览;tourist=n.游客;adventure=n.冒险;engine=n.发动机;seat=n.座位;seat belt=n.安全带;fuel=n.燃料;speed=n.速度;drive=v.驾驶;fasten=v.系牢;crash=v.碰撞`],
+['World Around Us', `world=n.世界;air=n.空气;cave=n.山洞;desert=n.沙漠;environment=n.环境;field=n.田地;fire=n.火;flower=n.花;forest=n.森林;island=n.岛屿;hill=n.小山;lake=n.湖泊;mountain=n.山脉;planet=n.星球;plant=n.植物;river=n.河流;sea=n.大海;sky=n.天空;space=n.太空;tree=n.树;leaf=n.树叶（单数）;leaves=n.树叶（复数）;bud=n.花蕾，嫩芽;woods=n.树林;shore=n.岸，岸边;pond=n.池塘;bamboo=n.竹子;ocean=n.海洋;Arctic=n.北极;Antarctica=n.南极洲;earth=n.地球；土地;nature=n.大自然;land=n.陆地;grass=n.草;bush=n.灌木丛;branch=n.树枝;root=n.根;stem=n.茎;trunk=n.树干；象鼻;seed=n.种子;petal=n.花瓣;rose=n.玫瑰;tulip=n.郁金香;sunflower=n.向日葵;daisy=n.雏菊;cactus=n.仙人掌;vine=n.藤蔓;pine=n.松树;jungle=n.丛林;rainforest=n.雨林;waterfall=n.瀑布;stream=n.小溪;valley=n.山谷;volcano=n.火山;cliff=n.悬崖;rock=n.岩石;sand=n.沙子;soil=n.土壤;mud=n.泥;dirt=n.泥土;dust=n.灰尘;coast=n.海岸;wave=n.海浪;coral=n.珊瑚;seaweed=n.海藻;swamp=n.沼泽;puddle=n.水坑;hole=n.洞;smoke=n.烟;gas=n.气体;pollution=n.污染;energy=n.能量;electricity=n.电;habitat=n.栖息地;continent=n.大陆;meadow=n.草地;log=n.原木;acorn=n.橡果;bark=n.树皮;Mars=n.火星;earthquake=n.地震;flood=n.洪水;sunlight=n.阳光;sunrise=n.日出;sunset=n.日落;shadow=n.影子`],
+['Weather', `weather=n.天气;cloud=n.云朵;cloudy=adj.阴天的;cool=adj.凉爽的;cold=adj.冷的;dry=adj.干的;fog=n.雾;foggy=adj.多雾的;ice=n.冰;icy=adj.结冰的;hot=adj.热的;warm=adj.温暖的;moon=n.月亮;rain=n.雨;rainy=adj.下雨的;snow=n.雪;snowy=adj.下雪的;sun=n.太阳;sunny=adj.晴朗的;star=n.星星;thunder=n.雷;thunderstorm=n.雷雨;lightning=n.闪电;storm=n.暴风雨;stormy=adj.有暴风雨的;wet=adj.湿的;wind=n.风;windy=adj.有风的;tornado=n.龙卷风;hurricane=n.飓风;snowflake=n.雪花;frost=n.霜;degree=n.度;climate=n.气候;breeze=n.微风;freezing=adj.极冷的;forecast=n.预报`],
+['特殊疑问词', `what=pron.什么;who=pron.谁;where=adv.哪里;when=adv.什么时候;which=pron.哪一个;why=adv.为什么;whose=pron.谁的;how=adv.怎么样;what time=phr.什么时间;how many=phr.多少（可数）;how much=phr.多少（不可数）;how old=phr.多大年纪;how far=phr.多远;how often=phr.多久一次;how long=phr.多久`],
+['形容词', `big=adj.大的;clean=adj.干净的;fat=adj.胖的;fast=adj.快的;fine=adj.好的;high=adj.高的;long=adj.长的;loud=adj.大声的;old=adj.老的；旧的;quick=adj.快的;quiet=adj.安静的;short=adj.短的；矮的;slow=adj.慢的;small=adj.小的;strong=adj.强壮的;tall=adj.高的;thin=adj.瘦的；薄的;weak=adj.虚弱的;young=adj.年轻的;easy=adj.容易的;happy=adj.高兴的;beautiful=adj.美丽的;exciting=adj.激动人心的;boring=adj.无聊的;squeaky=adj.吱吱响的;clear=adj.清澈的；清楚的;hollow=adj.空心的;tiny=adj.极小的;fantastic=adj.极好的;good=adj.好的;bad=adj.坏的;large=adj.大的;huge=adj.巨大的;little=adj.小的;new=adj.新的;nice=adj.美好的;great=adj.极好的;wonderful=adj.精彩的;amazing=adj.令人惊奇的;excellent=adj.优秀的;brilliant=adj.出色的;lovely=adj.可爱的;pretty=adj.漂亮的;ugly=adj.丑的;cute=adj.可爱的;kind=adj.善良的;friendly=adj.友好的;funny=adj.有趣的;clever=adj.聪明的;smart=adj.聪明的;brave=adj.勇敢的;careful=adj.小心的;careless=adj.粗心的;lazy=adj.懒惰的;busy=adj.忙碌的;tired=adj.疲倦的;angry=adj.生气的;sad=adj.伤心的;unhappy=adj.不开心的;scared=adj.害怕的;afraid=adj.害怕的;worried=adj.担心的;surprised=adj.惊讶的;excited=adj.兴奋的;bored=adj.感到无聊的;interested=adj.感兴趣的;interesting=adj.有趣的;famous=adj.著名的;popular=adj.受欢迎的;important=adj.重要的;difficult=adj.困难的;hard=adj.困难的；硬的;soft=adj.柔软的;heavy=adj.重的;dark=adj.黑暗的;bright=adj.明亮的;dirty=adj.脏的;tidy=adj.整洁的;untidy=adj.不整洁的;noisy=adj.吵闹的;safe=adj.安全的;dangerous=adj.危险的;rich=adj.富有的;poor=adj.贫穷的;cheap=adj.便宜的;expensive=adj.昂贵的;full=adj.满的;wide=adj.宽的;narrow=adj.窄的;deep=adj.深的;low=adj.低的;round=adj.圆的;curly=adj.卷曲的;sharp=adj.锋利的;smooth=adj.光滑的;rough=adj.粗糙的;sticky=adj.黏的;shiny=adj.闪亮的;strange=adj.奇怪的;horrible=adj.可怕的;terrible=adj.糟糕的;naughty=adj.淘气的;polite=adj.有礼貌的;rude=adj.粗鲁的;shy=adj.害羞的;proud=adj.骄傲的;lucky=adj.幸运的;silly=adj.傻的;crazy=adj.疯狂的;gentle=adj.温和的;honest=adj.诚实的;useful=adj.有用的;simple=adj.简单的;special=adj.特别的;different=adj.不同的;fluffy=adj.毛茸茸的;furry=adj.毛茸茸的;slippery=adj.滑的;scary=adj.吓人的;grumpy=adj.脾气坏的;lonely=adj.孤独的;calm=adj.平静的;curious=adj.好奇的;gorgeous=adj.极美的;ancient=adj.古老的;modern=adj.现代的;enormous=adj.巨大的;thick=adj.厚的;tight=adj.紧的;loose=adj.松的;hopeful=adj.充满希望的;helpful=adj.乐于助人的`],
+['动词', `leave=v.离开;take=v.拿；带走;talk=v.交谈;whisper=v.低声说;reserve=v.预订；保留;begin=v.开始;miss=v.想念；错过;be=v.是;have=v.有;do=v.做;go=v.去;come=v.来;get=v.得到;give=v.给;make=v.制作;put=v.放;see=v.看见;look=v.看;hear=v.听见;say=v.说;tell=v.告诉;know=v.知道;think=v.想;understand=v.理解;remember=v.记得;forget=v.忘记;want=v.想要;need=v.需要;enjoy=v.喜欢;hate=v.讨厌;hope=v.希望;wish=v.祝愿;try=v.尝试;help=v.帮助;start=v.开始;finish=v.完成;stay=v.停留;wait=v.等待;walk=v.走;stand=v.站立;sit=v.坐;lie=v.躺；说谎;move=v.移动;open=v.打开;close=v.关闭;shut=v.关上;push=v.推;pull=v.拉;carry=v.搬运;hold=v.握住;drop=v.掉落;pick=v.采；挑选;pick up=phr.捡起;bring=v.带来;send=v.寄送;buy=v.买;sell=v.卖;pay=v.付款;spend=v.花费;save=v.节省；拯救;use=v.使用;find=v.找到;find out=phr.查明;look for=phr.寻找;look after=phr.照顾;choose=v.选择;decide=v.决定;change=v.改变;grow=v.生长;become=v.变成;build=v.建造;break=v.打破;fix=v.修理;repair=v.修理;mix=v.混合;cut=v.切;cut out=phr.剪下;fold=v.折叠;tie up=phr.捆绑;wash=v.洗;dry off=phr.擦干;sweep=v.扫;water plants=phr.浇花;turn=v.转动;turn on=phr.打开（电器）;turn off=phr.关掉（电器）;touch=v.触摸;feel=v.感觉;laugh=v.笑;smile=v.微笑;cry=v.哭;shout=v.大喊;scream=v.尖叫;call=v.打电话；叫;meet=v.遇见;visit=v.参观；拜访;invite=v.邀请;share=v.分享;agree=v.同意;believe=v.相信;guess=v.猜;wonder=v.想知道;worry=v.担心;thank=v.感谢;follow=v.跟随;lead=v.带领;chase=v.追赶;escape=v.逃脱;fight=v.打架;hit=v.打;shake=v.摇晃;point=v.指;wave goodbye=phr.挥手告别;knock=v.敲;enter=v.进入;return=v.返回;burn=v.燃烧;blow=v.吹;melt=v.融化;freeze=v.结冰;float=v.漂浮;dive=v.潜水；跳水;crawl=v.爬行;creep=v.悄悄移动;dig=v.挖;bury=v.埋;bite=v.咬;lick=v.舔;scratch=v.抓；挠;collect=v.收集;gather=v.聚集；采集;design=v.设计;invent=v.发明;discover=v.发现;explore=v.探索;prepare=v.准备;improve=v.提高;protect=v.保护;recycle=v.回收利用;happen=v.发生;let=v.让;keep=v.保持;fill=v.装满;empty=v.倒空;lift up=phr.举起;land on=phr.降落在;get up=phr.起床;get on=phr.上车;get off=phr.下车;sit down=phr.坐下;stand up=phr.起立;wake=v.醒来;live=v.居住;die=v.死;kill=v.杀死;belong=v.属于;borrow=v.借入;lend=v.借出;describe=v.描述;compare=v.比较;complete=v.完成;connect=v.连接;notice=v.注意到;imagine=v.想象;pretend=v.假装;promise=v.承诺;allow=v.允许;join=v.加入;search=v.搜索;whistle=v.吹口哨;clap=v.拍手;stir=v.搅拌;pour=v.倒;spill=v.洒出;sew=v.缝;tear=v.撕;wrap=v.包裹;glide=v.滑翔;roll=v.滚动;squeeze=v.挤压;stretch=v.伸展;trade=v.交易;warn=v.警告;hatch=v.孵化;hunt=v.捕猎;squeak=v.吱吱叫;roar=v.吼叫;growl=v.低吼;buzz=v.嗡嗡叫;can=v.能;could=v.能（过去式）;will=v.将;would=v.愿意;should=v.应该;must=v.必须;may be=phr.可能是;might=v.可能;went=v.去（过去式）;ate=v.吃（过去式）;saw=v.看见（过去式）;ran=v.跑（过去式）;took=v.拿（过去式）;came=v.来（过去式）;made=v.制作（过去式）;said=v.说（过去式）;bought=v.买（过去式）;brought=v.带来（过去式）;thought=v.想（过去式）;caught=v.接住（过去式）;gave=v.给（过去式）;found=v.找到（过去式）;began=v.开始（过去式）`],
+['其他词汇', `together=adv.一起;line with=phr.用…铺在里面;put out=phr.扑灭（火）;and=conj.和;but=conj.但是;or=conj.或者;so=conj.所以;because=conj.因为;if=conj.如果;while=conj.当…时候;although=conj.虽然;than=conj.比;I=pron.我;you=pron.你；你们;he=pron.他;she=pron.她;it=pron.它;we=pron.我们;they=pron.他们;me=pron.我（宾格）;him=pron.他（宾格）;us=pron.我们（宾格）;them=pron.他们（宾格）;my=pron.我的;your=pron.你的;his=pron.他的;her=pron.她的;its=pron.它的;our=pron.我们的;their=pron.他们的;mine=pron.我的;yours=pron.你的;myself=pron.我自己;yourself=pron.你自己;this=pron.这个;that=pron.那个;these=pron.这些;those=pron.那些;some=pron.一些;any=pron.任何;many=pron.许多（可数）;much=pron.许多（不可数）;more=adv.更多;most=adv.最;few=pron.很少;all=pron.全部;every=adj.每个;each=pron.每个;other=adj.其他的;another=pron.另一个;same=adj.相同的;everyone=pron.每个人;everybody=pron.每个人;everything=pron.每件事;everywhere=adv.到处;someone=pron.某人;somebody=pron.某人;something=pron.某事;somewhere=adv.某处;anyone=pron.任何人;anything=pron.任何事;anywhere=adv.任何地方;nobody=pron.没有人;no one=pron.没有人;nothing=pron.没有东西;nowhere=adv.无处;none=pron.没有一个;very=adv.非常;too=adv.也；太;also=adv.也;only=adv.仅仅;really=adv.真正地;quite=adv.相当;almost=adv.几乎;enough=adv.足够;perhaps=adv.也许;maybe=adv.也许;suddenly=adv.突然;quickly=adv.快速地;slowly=adv.慢慢地;carefully=adv.小心地;quietly=adv.安静地;loudly=adv.大声地;well=adv.好;away=adv.离开;instead=adv.代替;else=adv.其他;still=adv.仍然;alone=adv.独自;yes=adv.是;no=adv.不;not=adv.不;please=adv.请;hello=int.你好;hi=int.嗨;goodbye=int.再见;sorry=adj.抱歉的;thanks=int.谢谢;ok=adj.好的;thing=n.东西;kind of=phr.有点儿;a lot of=phr.许多;lots of=phr.许多;for example=phr.例如;noise=n.噪音;sound=n.声音;voice=n.嗓音;secret=n.秘密;surprise=n.惊喜;dream=n.梦;danger=n.危险;luck=n.运气;fun=n.乐趣;end=n.结尾;part=n.部分;bit=n.一点儿;rule=n.规则;law=n.法律;peace=n.和平;war=n.战争;life=n.生活；生命;invitation=n.邀请函;message=n.消息;conversation=n.对话;machine=n.机器;list=n.清单;tie game=n.平局`],
+];
+
+const SAMPLE = 'leaf, leaves, leave, take, talk, weather, cloudy, visitor, museum, total, auction, boring, metal, squeaky, spring, autumn, odd, even, opossum, sneakers, snore, whisper, insect, bug, bud, clear, hollow, period(peroid), hamster, parents, orangutan, nap, skin, line with, yellow, shelf, reserve, begin, location, woods, aquarium, daughter, put out, shore, hive, pond, elephant, together, miss, digit, crab, tunnel, rhyme, parade, beef, steak, thousand, field, Arctic, pork, meat, twelve, squirrel, zone, fireworks, closet, clue, forest, eleven, mouse, tiny, mural, bamboo, cold, papaya, eagle, hundred, ocean, fantastic, mice';
+
+
+
+const TOPICS = RAW_DICT.map(([topic]) => topic);
+const OTHER = '其他词汇';
+const VERBS = '动词';
+const ADJECTIVES = '形容词';
+const POS_LIST = ['n.', 'v.', 'adj.', 'adv.', 'prep.', 'pron.', 'num.', 'conj.', 'int.', 'phr.'];
+const MAX_WORDS = 400;
+
+const POS_RE = '(?:n|v|adj|adv|prep|pron|num|conj|int|phr)\\.';
+const HAN = '\\u3400-\\u9fff';
+const key = (word) => word.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+
+const DICT = new Map(
+  RAW_DICT.flatMap(([topic, body]) => body.split(';').map((item) => {
+    const [, word, pos, meaning] = item.trim().match(/^(.+?)=([a-z]+\.)(.+)$/);
+    return [key(word), { word, pos, meaning, topic }];
+  })).reverse(), // Map 里后写入的覆盖先写入的，倒序后「先出现的优先」
+);
+
+/** 把用户粘贴的文字拆成 [{word, pos?, meaning?}]，去重。支持「leaf」「leaf 树叶」「leaf n. 树叶」「leaf=n.树叶」 */
+function parseInput(text) {
+  const line = new RegExp(`^(.*?)(?:[\\s=:：]+(${POS_RE}))?[\\s=:：]*([（(…]*[${HAN}].*)?$`, 'i');
+  const items = splitItems(text).map((raw) => {
+    const cleaned = raw.trim().replace(/^\d+\s*[.、)）]\s*/, '');
+    const [, head, pos, meaning] = cleaned.match(line);
+    return {
+      word: head.replace(/[(（].*$/, '').replace(/\s+/g, ' ').replace(/^[^\p{L}\d]+|[^\p{L}\d.]+$/gu, ''),
+      pos: pos?.toLowerCase(),
+      meaning: meaning?.trim(),
+    };
+  }).filter(({ word }) => /[a-z]/i.test(word));
+  const firstIndex = new Map(items.map((item, i) => [key(item.word), i]).reverse());
+  return items.filter((item, i) => firstIndex.get(key(item.word)) === i);
+}
+
+/** 逗号、顿号、分号、换行都算分隔；但中文释义里的「，；、」和括号内的不算 */
+function splitItems(text) {
+  return text.split(/\n|\t{2,}|[,，;；、](?=\s*(?:\d+\s*[.、)）]\s*)?[A-Za-z]|\s*$|\s*\n)/);
+}
+
+const FORMS = [
+  [/ies$/, 'y', '复数', 'n.'], [/(s|x|z|ch|sh|o)es$/, '$1', '复数', 'n.'], [/([^s])s$/, '$1', '复数', 'n.'],
+  [/ying$/, 'ie', '进行时', 'v.'], [/(.)\1ing$/, '$1', '进行时', 'v.'], [/ing$/, '', '进行时', 'v.'], [/ing$/, 'e', '进行时', 'v.'],
+  [/ied$/, 'y', '过去式', 'v.'], [/(.)\1ed$/, '$1', '过去式', 'v.'], [/ed$/, '', '过去式', 'v.'], [/d$/, '', '过去式', 'v.'],
+];
+
+function lookupForm(word) {
+  for (const [ending, base, label, pos] of FORMS) {
+    const found = ending.test(word) && DICT.get(word.replace(ending, base));
+    if (!found) continue;
+    if (found.pos === pos) return { ...found, meaning: `${found.meaning}（${label}）` };
+    if (label === '复数' && found.pos === 'v.') return found; // runs → 跑
+  }
+  return undefined;
+}
+
+/** 一个单词 → 完整词条。more 是可选的大词典；都查不到时 meaning 为空，并给出相近拼写 */
+function resolve(item, more) {
+  const found = DICT.get(key(item.word)) ?? lookupForm(key(item.word));
+  if (item.meaning) {
+    const pos = item.pos ?? found?.pos ?? (item.word.includes(' ') ? 'phr.' : 'n.');
+    return { word: item.word, pos, meaning: item.meaning, topic: topicFor(found, pos) };
+  }
+  if (found) return { ...found, word: DICT.has(key(item.word)) ? found.word : item.word };
+  const extra = more?.get(key(item.word));
+  if (extra) return { ...extra, topic: topicFor(undefined, extra.pos) };
+  return { word: item.word, pos: item.pos ?? '', meaning: '', topic: OTHER, suggestion: suggest(item.word) };
+}
+
+/** 用户改了词性时，动词表和形容词表里的词要换表，其余主题不变 */
+function topicFor(found, pos) {
+  const byPos = pos === 'v.' ? VERBS : OTHER;
+  if (!found) return byPos;
+  const boundToPos = { [VERBS]: 'v.', [ADJECTIVES]: 'adj.' }[found.topic];
+  return boundToPos && boundToPos !== pos ? byPos : found.topic;
+}
+
+function suggest(word) {
+  const target = key(word);
+  if (target.length < 4) return undefined;
+  const limit = target.length > 5 ? 2 : 1;
+  const ranked = [...DICT.keys()]
+    .filter((candidate) => Math.abs(candidate.length - target.length) <= limit)
+    .map((candidate) => [distance(target, candidate), candidate])
+    .filter(([d]) => d <= limit)
+    .sort(([a], [b]) => a - b);
+  return ranked.length ? DICT.get(ranked[0][1]).word : undefined;
+}
+
+/** 编辑距离，相邻字母写反（peroid/period）只算 1 步 */
+function distance(a, b) {
+  const rows = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j += 1) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+const IRREGULAR = {
+  good: ['better', 'the best'], bad: ['worse', 'the worst'], little: ['less', 'the least'],
+  shy: ['shyer', 'the shyest'], clever: ['cleverer', 'the cleverest'], simple: ['simpler', 'the simplest'],
+  gentle: ['gentler', 'the gentlest'], narrow: ['narrower', 'the narrowest'], polite: ['politer', 'the politest'],
+  quiet: ['quieter', 'the quietest'],
+};
+const ALWAYS_MORE = new Set(['tired', 'bored', 'scared', 'slippery', 'special', 'fine art']);
+
+/** 形容词 → [比较级, 最高级]，只用于自建词典里「形容词」表的词 */
+function compare(word) {
+  const w = word.toLowerCase();
+  if (IRREGULAR[w]) return IRREGULAR[w];
+  const syllables = (w.replace(/e$/, '').match(/[aeiouy]+/g) ?? []).length;
+  if (ALWAYS_MORE.has(w)) return [`more ${w}`, `the most ${w}`];
+  if (/[^aeiou]y$/.test(w)) return [w.replace(/y$/, 'ier'), `the ${w.replace(/y$/, 'iest')}`];
+  if (syllables > 1) return [`more ${w}`, `the most ${w}`];
+  const stem = /[^aeiou][aeiou][bdgmnpt]$/.test(w) ? w + w.at(-1) : w.replace(/e$/, '');
+  return [`${stem}er`, `the ${stem}est`];
+}
+
+/** 词条按主题分组，主题顺序与手册一致，组内保持用户输入顺序 */
+function groupByTopic(entries) {
+  return TOPICS
+    .map((topic) => ({ topic, entries: entries.filter((entry) => entry.topic === topic) }))
+    .filter(({ entries: list }) => list.length > 0);
+}
+
+
+
+// 坐标系取手册 PDF 渲染成 827×1170 时量到的位置
+const PAGE = { width: 827, height: 1170 };
+const TABLE = { left: 117, right: 710, row: 44, gap: 24 };
+const TOP = 122;
+const BOTTOM = 1070;
+const POS_NAMES = {
+  'n.': '名词', 'v.': '动词', 'adj.': '形容词', 'adv.': '副词', 'pron.': '代词', 'prep.': '介词',
+  'num.': '数词', 'conj.': '连词', 'int.': '感叹词', 'phr.': '短语',
+};
+
+const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/** 一个主题 → 表头行 + 数据行 */
+function toRows({ topic, entries }) {
+  if (topic === ADJECTIVES) {
+    return {
+      heads: [{ kind: 'title', text: topic }, { kind: 'adjHead' }],
+      body: entries.map((e) => ({ kind: 'adj', cells: [e.word, e.meaning, ...compare(e.word)] })),
+    };
+  }
+  return {
+    heads: [{ kind: 'title', text: topic }],
+    body: chunk(entries, 2).map((pair) => ({ kind: 'pair', entries: pair })),
+  };
+}
+
+/** 词条 → 页面数组；每页是若干「表格片段」。measure(text) 返回正文字号下的宽度 */
+function layout({ title, entries, measure }) {
+  const abbreviations = Object.entries(POS_NAMES).filter(([pos]) => entries.some((e) => e.pos === pos));
+  const header = { title, count: entries.length, abbreviations: chunk(abbreviations, 3) };
+  const state = { pages: [[]], y: 300 + header.abbreviations.length * 40 };
+  const end = groupByTopic(entries).reduce((acc, group) => placeTable(acc, group, measure), state);
+  return { header, pages: end.pages };
+}
+
+function placeTable(state, group, measure) {
+  const { heads, body } = toRows(group);
+  const columns = group.topic === ADJECTIVES ? [96, 142, 165, 190] : pairColumns(group.entries, measure);
+  const fits = (y) => Math.floor((BOTTOM - y) / TABLE.row);
+  const needed = heads.length + Math.min(2, body.length);
+  const start = fits(state.y) >= needed ? state : { pages: [...state.pages, []], y: TOP };
+  const place = ({ pages, y }, rows) => {
+    const now = rows.slice(0, fits(y));
+    const rest = rows.slice(now.length);
+    const next = [...pages.slice(0, -1), [...pages.at(-1), { y, columns, rows: now }]];
+    if (rest.length) return place({ pages: [...next, []], y: TOP }, rest);
+    return { pages: next, y: y + now.length * TABLE.row + TABLE.gap };
+  };
+  return place(start, [...heads, ...body]);
+}
+
+/** 六列宽度：词性固定，其余按内容分，保证总宽不变 */
+function pairColumns(entries, measure) {
+  const pos = 52;
+  const total = TABLE.right - TABLE.left - pos * 2;
+  const widest = (side, field) => Math.max(70, ...entries.filter((_, i) => i % 2 === side).map((e) => measure(e[field]) + 18));
+  const wants = [widest(0, 'word'), widest(0, 'meaning'), widest(1, 'word'), widest(1, 'meaning')];
+  const sum = wants.reduce((a, b) => a + b, 0);
+  const widths = sum > total ? shareWidth(wants, total) : wants.map((w) => w + (total - sum) / 4);
+  return [widths[0], pos, widths[1], widths[2], pos, widths[3]];
+}
+
+/** 放不下时：窄列保持原宽，只压缩超过平均值的宽列 */
+function shareWidth(wants, total) {
+  const ascending = wants.map((want, index) => ({ want, index })).sort((a, b) => a.want - b.want);
+  const { widths } = ascending.reduce(({ left, widths: done }, { want, index }, i) => {
+    const width = Math.min(want, left / (wants.length - i));
+    return { left: left - width, widths: { ...done, [index]: width } };
+  }, { left: total, widths: {} });
+  return wants.map((_, index) => widths[index]);
+}
+
+
+
+const SCALE = 2; // 827×1170 → 1654×2340，约 200 dpi，A4 打印清晰
+const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif';
+const TEXT = 17;
+const INK = '#111111';
+
+const font = (size, bold = false) => `${bold ? '600 ' : ''}${size}px ${FONT}`;
+
+function createMeasure() {
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = font(TEXT);
+  return (text) => ctx.measureText(text).width;
+}
+
+/** 依次画出每页，返回 JPEG data URL 数组。微信长按保存只认 data URL，不认 blob URL */
+function renderPages({ header, pages }) {
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE.width * SCALE;
+  canvas.height = PAGE.height * SCALE;
+  const ctx = canvas.getContext('2d');
+  ctx.textBaseline = 'middle';
+  const images = pages.map((tables, index) => {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    drawFrame(ctx);
+    if (index === 0) drawHeader(ctx, header);
+    tables.forEach((table) => drawTable(ctx, table));
+    drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1100, { size: 13, align: 'center', color: '#8a7aa8' });
+    return canvas.toDataURL('image/jpeg', 0.9);
+  });
+  canvas.width = 0; // iPhone 的画布内存有上限，用完立即释放
+  return images;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawFrame(ctx) {
+  const fill = (color, ...box) => { roundRect(ctx, ...box); ctx.fillStyle = color; ctx.fill(); };
+  ctx.fillStyle = '#b57dff';
+  ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+  fill('#7f3fe0', 23, 92, 778, 1060, 30);
+  fill('#9b55fa', 23, 81, 778, 1060, 30);
+  fill('#ffffff', 30, 88, 764, 1046, 24);
+  roundRect(ctx, 43, 98, 739, 1025, 18);
+  ctx.strokeStyle = '#a66bf7';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  [[63, 117], [762, 117], [63, 1102]].forEach(([x, y]) => {
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fillStyle = '#9b55fa'; ctx.fill();
+  });
+  fill('#ffffff', -20, -20, 177, 69, 18);
+  drawText(ctx, 'Word List', 24, 25, { size: 20, bold: true, color: '#7030a0' });
+  drawBooks(ctx);
+  drawPencil(ctx);
+}
+
+function drawBooks(ctx) {
+  [['#ff7a59', 640, 63, 112], ['#ffd15c', 652, 45, 92], ['#4cc3b5', 646, 27, 100]].forEach(([color, x, y, w]) => {
+    roundRect(ctx, x, y, w, 18, 4); ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = '#fffdf5'; ctx.fillRect(x + w - 14, y + 4, 14, 10);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x + 12, y, 5, 18);
+  });
+}
+
+function drawPencil(ctx) {
+  ctx.save();
+  ctx.translate(714, 1154);
+  ctx.rotate(-0.92);
+  const part = (color, points) => {
+    ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  };
+  part('#f6d7ac', [[0, 0], [30, -14], [30, 14]]);
+  part('#4a3470', [[0, 0], [11, -5], [11, 5]]);
+  part('#ff8a3d', [[30, -14], [122, -14], [122, 14], [30, 14]]);
+  part('#ffab66', [[30, -14], [122, -14], [122, -4], [30, -4]]);
+  part('#d9d3e6', [[122, -14], [132, -14], [132, 14], [122, 14]]);
+  roundRect(ctx, 132, -14, 20, 28, 7); ctx.fillStyle = '#ff6f91'; ctx.fill();
+  ctx.restore();
+}
+
+function drawHeader(ctx, { title, count, abbreviations }) {
+  const size = shrink(ctx, title, 590, 36, true, 18);
+  drawText(ctx, title, PAGE.width / 2, 140, { size, bold: true, align: 'center', color: '#7030a0' });
+  drawText(ctx, 'Thematic Vocabulary List', 125, 192, { size: 22, bold: true });
+  drawText(ctx, `共 ${count} 个单词，按主题分表`, 125, 232, { size: 16 });
+  drawText(ctx, '词汇表中的一些缩写：', 125, 270, { size: 16, bold: true });
+  abbreviations.forEach((row, r) => row.forEach(([pos, name], c) => {
+    drawText(ctx, `${pos}  ${name}`, 125 + c * 197, 308 + r * 38, { size: 16 });
+  }));
+}
+
+function drawTable(ctx, { y, columns, rows }) {
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 1;
+  rows.forEach((row, i) => drawRow(ctx, row, y + i * TABLE.row, columns));
+}
+
+function drawRow(ctx, row, y, columns) {
+  const edges = columns.reduce((acc, w) => [...acc, acc.at(-1) + w], [TABLE.left]);
+  const cell = (from, to, text, options = {}) => {
+    const x = edges[from];
+    const w = edges[to] - x;
+    ctx.strokeRect(x, y, w, TABLE.row);
+    if (text) drawCell(ctx, text, x, y, w, options);
+  };
+  const centered = { align: 'center' };
+  const last = columns.length;
+  if (row.kind === 'title') return cell(0, last, row.text, { ...centered, size: 22, bold: true });
+  if (row.kind === 'adjHead') {
+    cell(0, 2, '形容词原级', { ...centered, bold: true });
+    cell(2, 3, '形容词比较级', { ...centered, bold: true });
+    return cell(3, 4, '形容词最高级', { ...centered, bold: true });
+  }
+  if (row.kind === 'adj') return row.cells.forEach((text, i) => cell(i, i + 1, text, centered));
+  row.entries.forEach((entry, i) => {
+    cell(i * 3, i * 3 + 1, entry.word);
+    cell(i * 3 + 1, i * 3 + 2, entry.pos, centered);
+    cell(i * 3 + 2, i * 3 + 3, entry.meaning);
+  });
+  if (row.entries.length === 1) cell(3, 6, '');
+  return undefined;
+}
+
+/** 单元格文字：先缩小字号，缩到 13 还放不下就折成两行再缩 */
+function drawCell(ctx, text, x, y, width, { align = 'left', size = TEXT, bold = false }) {
+  const room = width - 12;
+  const at = align === 'center' ? x + width / 2 : x + 8;
+  const middle = y + TABLE.row / 2 + 1;
+  const oneLine = shrink(ctx, text, room, size, bold, 13);
+  ctx.font = font(oneLine, bold);
+  if (ctx.measureText(text).width <= room) return drawText(ctx, text, at, middle, { size: oneLine, bold, align });
+  const cut = splitPoint(text);
+  const lines = [text.slice(0, cut).trim(), text.slice(cut).trim()];
+  const twoLine = Math.min(...lines.map((line) => shrink(ctx, line, room, 14, bold, 6)));
+  return lines.forEach((line, i) => drawText(ctx, line, at, middle + (i ? 9 : -9), { size: twoLine, bold, align }));
+}
+
+/** 离中点最近的空格或中文标点处断开，没有就从中点断 */
+function splitPoint(text) {
+  const half = Math.ceil(text.length / 2);
+  const breaks = [...text.matchAll(/[\s，；、]/g)].map((m) => m.index + 1).filter((i) => i > text.length * 0.25 && i < text.length * 0.75);
+  return breaks.sort((a, b) => Math.abs(a - half) - Math.abs(b - half))[0] ?? half;
+}
+
+function shrink(ctx, text, room, size, bold, min) {
+  ctx.font = font(size, bold);
+  const width = ctx.measureText(text).width;
+  return width <= room ? size : Math.max(min, Math.floor((size * room * 10) / width) / 10);
+}
+
+function drawText(ctx, text, x, y, { size = TEXT, bold = false, align = 'left', color = INK } = {}) {
+  ctx.font = font(size, bold);
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+const A4 = [595.28, 841.89];
+
+const bytesOf = (dataUrl) => Uint8Array.from(atob(dataUrl.split(',')[1]), (c) => c.charCodeAt(0));
+
+/** 把整页 JPEG 直接装进 PDF（每页一张图），不依赖第三方库 */
+function buildPdf(images, { width, height }) {
+  const ascii = new TextEncoder();
+  const ids = images.map((_, i) => ({ page: 3 + i * 3, content: 4 + i * 3, image: 5 + i * 3 }));
+  const place = `q ${A4[0]} 0 0 ${A4[1]} 0 0 cm /Im Do Q`;
+  const objects = [
+    ['<< /Type /Catalog /Pages 2 0 R >>'],
+    [`<< /Type /Pages /Count ${images.length} /Kids [${ids.map((id) => `${id.page} 0 R`).join(' ')}] >>`],
+    ...images.flatMap((dataUrl, i) => {
+      const jpeg = bytesOf(dataUrl);
+      return [
+        [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4.join(' ')}] /Contents ${ids[i].content} 0 R /Resources << /XObject << /Im ${ids[i].image} 0 R >> >> >>`],
+        [`<< /Length ${place.length} >>\nstream\n${place}\nendstream`],
+        [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream'],
+      ];
+    }),
+  ];
+  const parts = objects.map((body, i) => [`${i + 1} 0 obj\n`, ...body, '\nendobj\n'].map((p) => (typeof p === 'string' ? ascii.encode(p) : p)));
+  const head = ascii.encode('%PDF-1.4\n');
+  const sizes = parts.map((list) => list.reduce((n, p) => n + p.length, 0));
+  const offsets = sizes.reduce((acc, size) => [...acc, acc.at(-1) + size], [head.length]);
+  const xref = offsets.slice(0, -1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  const count = objects.length + 1;
+  const tail = `xref\n0 ${count}\n0000000000 65535 f \n${xref}trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${offsets.at(-1)}\n%%EOF`;
+  return new Blob([head, ...parts.flat(), ascii.encode(tail)], { type: 'application/pdf' });
+}
+
+/** 单词表的全部内容都放在网址 # 后面：不经过服务器，发链接就等于发单词表 */
+function encodeState({ title, items }) {
+  const words = items.map(({ word, pos, meaning }) => (meaning ? `${word}=${pos ?? ''}${meaning}` : word)).join('\n');
+  return `#${new URLSearchParams({ t: title, w: words })}`;
+}
+
+function decodeState(hash) {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  return { title: params.get('t') ?? '', text: params.get('w') ?? '' };
+}
+
+
+
+let cache; // 整个使用过程只加载一次
+
+function parseMore(text) {
+  return new Map(text.split('\n').filter(Boolean).map((line) => {
+    const [word, pos, meaning] = line.split('\t');
+    return [key(word), { word, pos, meaning }];
+  }));
+}
+
+/** 大词典：只有遇到自带词典没有的词才加载 */
+function loadMore() {
+  cache ??= fetch('more.txt').then((response) => {
+    if (!response.ok) throw new Error(`大词典加载失败：${response.status}`);
+    return response.text();
+  }).then(parseMore).catch((error) => {
+    cache = undefined; // 下次生成时重试
+    throw error;
+  });
+  return cache;
+}
+
+
+
+
+
+
+
+
+
+const DEFAULT_TITLE = '我的单词表';
+const STORE_KEY = 'wordlist:last';
+const INSTALLED = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const IN_WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+const $ = (id) => document.getElementById(id);
+const measure = createMeasure();
+let current = { title: DEFAULT_TITLE, items: [], images: [] };
+
+function element(tag, props = {}, children = []) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function notify(message) {
+  $('toast').textContent = message;
+  $('toast').classList.add('show');
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+
+async function resolveAll(items) {
+  const entries = items.map((item) => resolve(item));
+  if (entries.every((entry) => entry.meaning)) return entries;
+  try {
+    const more = await loadMore();
+    return items.map((item) => resolve(item, more));
+  } catch (error) {
+    console.error(error);
+    notify('大词典没加载成功，查不到的词请先手动补');
+    return entries;
+  }
+}
+
+async function generate(items, { scroll = false } = {}) {
+  if (!items.length) return notify('请先输入英文单词');
+  if (items.length > MAX_WORDS) return notify(`一次最多 ${MAX_WORDS} 个单词，现在有 ${items.length} 个`);
+  const title = $('title').value.trim() || DEFAULT_TITLE;
+  try {
+    const entries = await resolveAll(items);
+    const images = renderPages(layout({ title, entries, measure }));
+    current = { title, items, images };
+    showResult(entries, images);
+    const state = encodeState({ title, items });
+    history.replaceState(null, '', state);
+    remember(state);
+    if (scroll) $('result').scrollIntoView({ behavior: 'smooth' });
+  } catch (error) {
+    console.error(error);
+    notify('生成失败，请减少单词后再试');
+  }
+  return undefined;
+}
+
+function remember(state) {
+  try {
+    localStorage.setItem(STORE_KEY, state);
+  } catch (error) {
+    console.warn('无法保存上次的单词', error); // 无痕模式下会拒绝，不影响使用
+  }
+}
+
+function lastState() {
+  try {
+    return localStorage.getItem(STORE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function showResult(entries, images) {
+  const missing = entries.filter((entry) => !entry.meaning);
+  $('result').hidden = false;
+  $('summary').textContent = `${entries.length} 个单词，${images.length} 页`;
+  $('missing').hidden = !missing.length;
+  $('missingTitle').textContent = `${missing.length} 个词没查到，请补上中文`;
+  $('missingRows').replaceChildren(...missing.map(editRow));
+  $('allRows').replaceChildren(...entries.filter((entry) => entry.meaning).map(editRow));
+  $('pages').replaceChildren(...images.map((src, i) => element('img', { src, alt: `${current.title} 第 ${i + 1} 页` })));
+}
+
+function editRow(entry) {
+  const pos = element('select', { ariaLabel: `${entry.word} 的词性` }, POS_LIST.map((p) => element('option', { value: p, textContent: p })));
+  pos.value = entry.pos || 'n.';
+  const meaning = element('input', { value: entry.meaning, maxLength: 24, placeholder: '中文意思', ariaLabel: `${entry.word} 的中文意思` });
+  const save = () => {
+    if (!meaning.value.trim()) return;
+    replaceItem(entry.word, { word: entry.word, pos: pos.value, meaning: meaning.value.trim() });
+  };
+  pos.onchange = save;
+  meaning.onchange = save;
+  const row = element('div', { className: 'row' }, [element('span', { className: 'word', textContent: entry.word }), pos, meaning]);
+  if (!entry.suggestion) return row;
+  const fix = element('button', { type: 'button', className: 'link', textContent: `改成 ${entry.suggestion}` });
+  fix.onclick = () => replaceItem(entry.word, { word: entry.suggestion });
+  row.append(fix);
+  return row;
+}
+
+function replaceItem(word, next) {
+  const items = current.items.map((item) => (item.word.toLowerCase() === word.toLowerCase() ? next : item));
+  const text = items.map((item) => (item.meaning ? `${item.word} ${item.pos ?? ''} ${item.meaning}`.replace(/ +/g, ' ') : item.word)).join('\n');
+  $('words').value = text;
+  generate(parseInput(text));
+}
+
+async function sharePdf() {
+  if (IN_WECHAT) return $('wechatHelp').showModal();
+  const blob = buildPdf(current.images, { width: PAGE.width * SCALE, height: PAGE.height * SCALE });
+  const file = new File([blob], `${current.title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, { type: 'application/pdf' });
+  const isTouch = navigator.maxTouchPoints > 0;
+  if (isTouch && navigator.canShare?.({ files: [file] })) {
+    try {
+      return await navigator.share({ files: [file] });
+    } catch (error) {
+      if (error.name === 'AbortError') return undefined; // 用户自己关掉了分享面板
+      console.error(error);
+    }
+  }
+  const url = URL.createObjectURL(file);
+  element('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return undefined;
+}
+
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(location.href);
+  } catch {
+    const area = element('textarea', { value: location.href, readOnly: true });
+    ($('wechatHelp').open ? $('wechatHelp') : document.body).append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    if (!copied) return notify('复制失败，请从浏览器地址栏复制');
+  }
+  return notify('链接已复制');
+}
+
+function start() {
+  $('form').onsubmit = (event) => {
+    event.preventDefault();
+    document.activeElement?.blur();
+    generate(parseInput($('words').value), { scroll: true });
+  };
+  $('sample').onclick = () => { $('words').value = SAMPLE; };
+  $('pdf').onclick = sharePdf;
+  $('copy').onclick = copyLink;
+  $('copyInHelp').onclick = copyLink;
+  $('closeHelp').onclick = () => $('wechatHelp').close();
+  $('saveHint').textContent = IN_WECHAT
+    ? '长按下面的图片，可保存到相册或发给朋友。'
+    : '要打印就用 PDF；只想存图，长按下面的图片。';
+  window.addEventListener('hashchange', loadFromLink);
+  loadFromLink();
+  $('install').hidden = INSTALLED || IN_WECHAT || !/iPhone|iPad/.test(navigator.userAgent);
+  navigator.serviceWorker?.register('sw.js').catch((error) => console.warn('离线功能不可用', error));
+}
+
+function loadFromLink() {
+  const saved = decodeState(location.hash || lastState());
+  if (!saved.text) return;
+  $('title').value = saved.title;
+  $('words').value = saved.text;
+  generate(parseInput(saved.text));
+}
+
+start();
+</script>
+</body>
+</html>

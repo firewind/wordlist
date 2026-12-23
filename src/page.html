@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237030a0'/%3E%3Cpath d='M7 9h18M7 16h18M7 23h11' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="单词表">
+<meta name="theme-color" content="#f3ebff">
+<title>单词表生成器</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main>
+  <h1>单词表生成器</h1>
+  <form id="form">
+    <label for="words">单词</label>
+    <textarea id="words" rows="7" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="leaf, put out, elephant&#10;用逗号或换行隔开。想自己定中文，就写：leaf n. 树叶"></textarea>
+    <button type="button" class="link" id="sample">填入示例单词</button>
+    <label for="title">标题</label>
+    <input id="title" maxlength="30" placeholder="我的单词表">
+    <button class="primary">生成单词表</button>
+  </form>
+  <section id="result" hidden>
+    <h2 id="summary"></h2>
+    <div id="missing" hidden>
+      <h3 id="missingTitle"></h3>
+      <div id="missingRows"></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="pdf">保存或打印 PDF</button>
+      <button type="button" class="secondary" id="copy">复制链接</button>
+    </div>
+    <p id="saveHint"></p>
+    <div id="pages"></div>
+    <details><summary>修改中文或词性</summary><div id="allRows"></div></details>
+  </section>
+  <p id="install" hidden>装到手机：在 Safari 点「分享」，选「添加到主屏幕」。以后像 App 一样打开，断网也能用。</p>
+</main>
+<dialog id="wechatHelp">
+  <h2>用 Safari 保存 PDF</h2>
+  <p>微信里不能直接保存 PDF。点右上角 <b>···</b>，选「在浏览器打开」，再点一次「保存或打印 PDF」。</p>
+  <p>打开后单词没带过去的话，复制链接，粘贴到 Safari 地址栏。</p>
+  <button type="button" class="primary" id="copyInHelp">复制链接</button>
+  <button type="button" class="secondary" id="closeHelp">关闭</button>
+</dialog>
+<div id="toast" role="status"></div>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
