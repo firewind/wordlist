@@ -162,7 +162,22 @@ function start() {
   window.addEventListener('hashchange', loadFromLink);
   loadFromLink();
   $('install').hidden = INSTALLED || IN_WECHAT || !/iPhone|iPad/.test(navigator.userAgent);
-  navigator.serviceWorker?.register('sw.js').catch((error) => console.warn('离线功能不可用', error));
+  enableOffline();
+}
+
+/** 网络不稳时自动重试；全部文件存好后才显示「断网也能用」 */
+async function enableOffline(retries = 4) {
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(() => { $('offline').hidden = false; });
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      await navigator.serviceWorker.register('sw.js');
+      return;
+    } catch (error) {
+      console.warn('离线文件没存好，稍后重试', error);
+      await new Promise((done) => { setTimeout(done, 3000 * (attempt + 1)); });
+    }
+  }
 }
 
 function loadFromLink() {

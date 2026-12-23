@@ -40,7 +40,7 @@ form .primary { margin-top: 16px; }
 .row .link { grid-column: 1 / -1; justify-self: start; padding-top: 0; }
 .actions { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
 #install { margin-top: 24px; }
-#saveHint, #install { color: var(--soft); margin: 12px 0; }
+#saveHint, #install, #offline { color: var(--soft); margin: 12px 0; }
 #pages img { display: block; width: 100%; aspect-ratio: 827 / 1170; margin-bottom: 14px; border-radius: 6px; -webkit-touch-callout: default; }
 details { background: #fff; border-radius: 14px; padding: 4px 14px; }
 summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--purple); cursor: pointer; }
@@ -79,7 +79,8 @@ dialog button + button { margin-top: 10px; }
     <div id="pages"></div>
     <details><summary>修改中文或词性</summary><div id="allRows"></div></details>
   </section>
-  <p id="install" hidden>装到手机：在 Safari 点「分享」，选「添加到主屏幕」。以后像 App 一样打开，断网也能用。</p>
+  <p id="install" hidden>装到手机：在 Safari 点「分享」，选「添加到主屏幕」。以后像 App 一样打开。</p>
+  <p id="offline" hidden>已存到这台设备，断网也能用。</p>
 </main>
 <dialog id="wechatHelp">
   <h2>用 Safari 保存 PDF</h2>
@@ -720,7 +721,22 @@ function start() {
   window.addEventListener('hashchange', loadFromLink);
   loadFromLink();
   $('install').hidden = INSTALLED || IN_WECHAT || !/iPhone|iPad/.test(navigator.userAgent);
-  navigator.serviceWorker?.register('sw.js').catch((error) => console.warn('离线功能不可用', error));
+  enableOffline();
+}
+
+/** 网络不稳时自动重试；全部文件存好后才显示「断网也能用」 */
+async function enableOffline(retries = 4) {
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(() => { $('offline').hidden = false; });
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      await navigator.serviceWorker.register('sw.js');
+      return;
+    } catch (error) {
+      console.warn('离线文件没存好，稍后重试', error);
+      await new Promise((done) => { setTimeout(done, 3000 * (attempt + 1)); });
+    }
+  }
 }
 
 function loadFromLink() {

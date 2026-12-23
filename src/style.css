@@ -26,7 +26,7 @@ form .primary { margin-top: 16px; }
 .row .link { grid-column: 1 / -1; justify-self: start; padding-top: 0; }
 .actions { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
 #install { margin-top: 24px; }
-#saveHint, #install { color: var(--soft); margin: 12px 0; }
+#saveHint, #install, #offline { color: var(--soft); margin: 12px 0; }
 #pages img { display: block; width: 100%; aspect-ratio: 827 / 1170; margin-bottom: 14px; border-radius: 6px; -webkit-touch-callout: default; }
 details { background: #fff; border-radius: 14px; padding: 4px 14px; }
 summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--purple); cursor: pointer; }
