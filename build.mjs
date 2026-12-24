@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const ORDER = ['dict', 'sample', 'words', 'layout', 'render', 'pdf', 'link', 'more', 'app'];
+const ORDER = ['dict', 'sample', 'words', 'layout', 'dictation', 'render', 'pdf', 'link', 'more', 'app'];
 const read = (name) => readFile(new URL(`src/${name}`, import.meta.url), 'utf8');
 
 const scripts = await Promise.all(ORDER.map((name) => read(`${name}.js`)));

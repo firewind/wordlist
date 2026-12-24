@@ -25,6 +25,15 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 textarea, input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; font: inherit; padding: 10px 12px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; font-weight: 400; cursor: pointer; }
 .check input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--purple); }
+fieldset { min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--wash); }
+.choices label { position: relative; margin: 0; font-weight: 400; cursor: pointer; }
+.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choices span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9px; }
+.choices input:checked + span { background: var(--purple); color: #fff; font-weight: 600; }
+.choices input:focus-visible + span { outline: 3px solid var(--violet); outline-offset: 1px; }
+fieldset p { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 textarea { display: block; resize: vertical; }
 textarea::placeholder, input::placeholder { color: #857599; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 1px; }
@@ -65,7 +74,16 @@ dialog button + button { margin-top: 10px; }
     <button type="button" class="link" id="sample">填入示例单词</button>
     <label for="title">标题</label>
     <input id="title" maxlength="30" placeholder="我的单词表">
-    <label class="check"><input type="checkbox" id="flat"> 不分类，按输入顺序排成一张表</label>
+    <fieldset id="show">
+      <legend>纸上显示</legend>
+      <div class="choices">
+        <label><input type="radio" name="show" value="both" checked><span>中英都有</span></label>
+        <label><input type="radio" name="show" value="zh"><span>只有中文</span></label>
+        <label><input type="radio" name="show" value="en"><span>只有英文</span></label>
+      </div>
+      <p>只留一种，就是听写纸，另一种换成横线。</p>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="flat"> 不分类，按输入顺序排</label>
     <button class="primary">生成单词表</button>
   </form>
   <section id="result" hidden>
@@ -335,6 +353,34 @@ function shareWidth(wants, total) {
 
 
 
+// 听写纸：白底两栏，每个词只有编号、提示和一条横线。坐标系同 PAGE（827×1170，约 0.25 毫米一格）
+const SHEET = { left: 56, right: 771, column: 340, number: 38, row: 46, first: 152, next: 60, bottom: 1110 };
+const PROMPT_MIN = 90;
+const PROMPT_MAX = 150; // 再宽，横线就不够写字了
+
+/** 词条 → 听写纸。show 是纸上保留的语言：zh 看中文写英文，en 看英文写中文。顺序与单词表一致，方便对答案 */
+function layoutDictation({ title, entries, measure, show, grouped = true }) {
+  const ordered = grouped ? groupByTopic(entries).flatMap((group) => group.entries) : entries;
+  const prompts = ordered.map((entry) => (show === 'zh' ? entry.meaning : entry.word));
+  const promptWidth = Math.min(PROMPT_MAX, Math.max(PROMPT_MIN, ...prompts.map((text) => measure(text) + 18)));
+  return { kind: 'dictation', header: { title, show, count: entries.length }, promptWidth, pages: paginate(prompts) };
+}
+
+function paginate(prompts, start = 0) {
+  const top = start === 0 ? SHEET.first : SHEET.next;
+  const size = Math.floor((SHEET.bottom - top) / SHEET.row) * 2;
+  const page = prompts.slice(start, start + size).map((prompt, i) => ({
+    number: start + i + 1,
+    prompt,
+    x: i % 2 ? SHEET.right - SHEET.column : SHEET.left,
+    y: top + Math.floor(i / 2) * SHEET.row,
+  }));
+  return start + size < prompts.length ? [page, ...paginate(prompts, start + size)] : [page];
+}
+
+
+
+
 const SCALE = 2; // 827×1170 → 1654×2340，约 200 dpi，A4 打印清晰
 const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif';
 const TEXT = 17;
@@ -349,22 +395,60 @@ function createMeasure() {
 }
 
 /** 依次画出每页，返回 JPEG data URL 数组。微信长按保存只认 data URL，不认 blob URL */
-function renderPages({ header, pages }) {
+function renderPages(sheet) {
+  const { pages } = sheet;
+  const drawPage = sheet.kind === 'dictation' ? drawDictationPage : drawListPage;
   const canvas = document.createElement('canvas');
   canvas.width = PAGE.width * SCALE;
   canvas.height = PAGE.height * SCALE;
   const ctx = canvas.getContext('2d');
   ctx.textBaseline = 'middle';
-  const images = pages.map((tables, index) => {
+  const images = pages.map((_, index) => {
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    drawFrame(ctx);
-    if (index === 0) drawHeader(ctx, header);
-    tables.forEach((table) => drawTable(ctx, table));
-    drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1100, { size: 13, align: 'center', color: '#8a7aa8' });
+    drawPage(ctx, sheet, index);
     return canvas.toDataURL('image/jpeg', 0.9);
   });
   canvas.width = 0; // iPhone 的画布内存有上限，用完立即释放
   return images;
+}
+
+function drawListPage(ctx, { header, pages }, index) {
+  drawFrame(ctx);
+  if (index === 0) drawHeader(ctx, header);
+  pages[index].forEach((table) => drawTable(ctx, table));
+  drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1100, { size: 13, align: 'center', color: '#8a7aa8' });
+}
+
+function drawDictationPage(ctx, { header, pages, promptWidth }, index) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+  if (index === 0) drawDictationHeader(ctx, header);
+  pages[index].forEach(({ number, prompt, x, y }) => {
+    drawText(ctx, `${number}.`, x + SHEET.number - 8, y + TABLE.row / 2 + 1, { size: 14, align: 'right', color: '#666666' });
+    drawCell(ctx, prompt, x + SHEET.number - 8, y, promptWidth);
+    drawLine(ctx, x + SHEET.number + promptWidth, x + SHEET.column, y + 36);
+  });
+  drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1132, { size: 13, align: 'center', color: '#666666' });
+}
+
+function drawDictationHeader(ctx, { title, show, count }) {
+  const { left, right } = SHEET;
+  drawText(ctx, title, left, 62, { size: shrink(ctx, title, 520, 26, true, 16), bold: true });
+  drawText(ctx, show === 'zh' ? '看中文，写英文' : '看英文，写中文', right, 63, { size: 15, align: 'right', color: '#666666' });
+  [['姓名', left, 250], ['日期', 290, 470], ['得分', 510, right - 46]].forEach(([label, from, to]) => {
+    drawText(ctx, label, from, 112, { size: 16 });
+    drawLine(ctx, from + 42, to, 122);
+  });
+  drawText(ctx, `/ ${count}`, right, 112, { size: 16, align: 'right' });
+}
+
+function drawLine(ctx, from, to, y) {
+  ctx.beginPath();
+  ctx.moveTo(from, y);
+  ctx.lineTo(to, y);
+  ctx.strokeStyle = '#777777';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -466,7 +550,7 @@ function drawRow(ctx, row, y, columns) {
 }
 
 /** 单元格文字：先缩小字号，缩到 13 还放不下就折成两行再缩 */
-function drawCell(ctx, text, x, y, width, { align = 'left', size = TEXT, bold = false }) {
+function drawCell(ctx, text, x, y, width, { align = 'left', size = TEXT, bold = false } = {}) {
   const room = width - 12;
   const at = align === 'center' ? x + width / 2 : x + 8;
   const middle = y + TABLE.row / 2 + 1;
@@ -530,15 +614,22 @@ function buildPdf(images, { width, height }) {
   return new Blob([head, ...parts.flat(), ascii.encode(tail)], { type: 'application/pdf' });
 }
 
+const SHOW = ['both', 'zh', 'en']; // 纸上显示：中英都有、只有中文、只有英文
+
 /** 单词表的全部内容都放在网址 # 后面：不经过服务器，发链接就等于发单词表 */
-function encodeState({ title, items, grouped = true }) {
+function encodeState({ title, items, grouped = true, show = 'both' }) {
   const words = items.map(({ word, pos, meaning }) => (meaning ? `${word}=${pos ?? ''}${meaning}` : word)).join('\n');
-  return `#${new URLSearchParams({ t: title, ...(grouped ? {} : { g: '0' }), w: words })}`;
+  return `#${new URLSearchParams({ t: title, ...(grouped ? {} : { g: '0' }), ...(show === 'both' ? {} : { s: show }), w: words })}`;
 }
 
 function decodeState(hash) {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
-  return { title: params.get('t') ?? '', text: params.get('w') ?? '', grouped: params.get('g') !== '0' };
+  return {
+    title: params.get('t') ?? '',
+    text: params.get('w') ?? '',
+    grouped: params.get('g') !== '0',
+    show: SHOW.find((value) => value === params.get('s')) ?? 'both',
+  };
 }
 
 
@@ -563,6 +654,7 @@ function loadMore() {
   });
   return cache;
 }
+
 
 
 
@@ -621,11 +713,15 @@ async function generate(items, { scroll = false } = {}) {
 function draw(items, entries, searching) {
   const title = $('title').value.trim() || DEFAULT_TITLE;
   const grouped = !$('flat').checked;
+  const show = $('form').elements.show.value;
   try {
-    const images = renderPages(layout({ title, entries, measure, grouped }));
-    current = { title, items, images };
+    const sheet = show === 'both'
+      ? layout({ title, entries, measure, grouped })
+      : layoutDictation({ title, entries, measure, grouped, show });
+    const images = renderPages(sheet);
+    current = { title, items, images, fileName: show === 'both' ? title : `${title} 听写` };
     showResult(entries, images, searching);
-    const state = encodeState({ title, items, grouped });
+    const state = encodeState({ title, items, grouped, show });
     history.replaceState(null, '', state);
     remember(state);
     return true;
@@ -691,7 +787,7 @@ function replaceItem(word, next) {
 async function sharePdf() {
   if (IN_WECHAT) return $('wechatHelp').showModal();
   const blob = buildPdf(current.images, { width: PAGE.width * SCALE, height: PAGE.height * SCALE });
-  const file = new File([blob], `${current.title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, { type: 'application/pdf' });
+  const file = new File([blob], `${current.fileName.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, { type: 'application/pdf' });
   const isTouch = navigator.maxTouchPoints > 0;
   if (isTouch && navigator.canShare?.({ files: [file] })) {
     try {
@@ -728,7 +824,9 @@ function start() {
     generate(parseInput($('words').value), { scroll: true });
   };
   $('sample').onclick = () => { $('words').value = SAMPLE; };
-  $('flat').onchange = () => { if (current.items.length) generate(current.items); };
+  const redraw = () => { if (current.items.length) generate(current.items); };
+  $('flat').onchange = redraw;
+  $('show').onchange = redraw;
   $('pdf').onclick = sharePdf;
   $('copy').onclick = copyLink;
   $('copyInHelp').onclick = copyLink;
@@ -763,6 +861,7 @@ function loadFromLink() {
   $('title').value = saved.title;
   $('words').value = saved.text;
   $('flat').checked = !saved.grouped;
+  $('form').elements.show.value = saved.show;
   generate(parseInput(saved.text));
 }
 

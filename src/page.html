@@ -23,7 +23,16 @@
     <button type="button" class="link" id="sample">填入示例单词</button>
     <label for="title">标题</label>
     <input id="title" maxlength="30" placeholder="我的单词表">
-    <label class="check"><input type="checkbox" id="flat"> 不分类，按输入顺序排成一张表</label>
+    <fieldset id="show">
+      <legend>纸上显示</legend>
+      <div class="choices">
+        <label><input type="radio" name="show" value="both" checked><span>中英都有</span></label>
+        <label><input type="radio" name="show" value="zh"><span>只有中文</span></label>
+        <label><input type="radio" name="show" value="en"><span>只有英文</span></label>
+      </div>
+      <p>只留一种，就是听写纸，另一种换成横线。</p>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="flat"> 不分类，按输入顺序排</label>
     <button class="primary">生成单词表</button>
   </form>
   <section id="result" hidden>

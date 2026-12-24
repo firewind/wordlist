@@ -1,5 +1,6 @@
 import { MAX_WORDS, POS_LIST, parseInput, resolve } from './words.js';
 import { PAGE, layout } from './layout.js';
+import { layoutDictation } from './dictation.js';
 import { SCALE, createMeasure, renderPages } from './render.js';
 import { buildPdf } from './pdf.js';
 import { decodeState, encodeState } from './link.js';
@@ -55,11 +56,15 @@ async function generate(items, { scroll = false } = {}) {
 function draw(items, entries, searching) {
   const title = $('title').value.trim() || DEFAULT_TITLE;
   const grouped = !$('flat').checked;
+  const show = $('form').elements.show.value;
   try {
-    const images = renderPages(layout({ title, entries, measure, grouped }));
-    current = { title, items, images };
+    const sheet = show === 'both'
+      ? layout({ title, entries, measure, grouped })
+      : layoutDictation({ title, entries, measure, grouped, show });
+    const images = renderPages(sheet);
+    current = { title, items, images, fileName: show === 'both' ? title : `${title} 听写` };
     showResult(entries, images, searching);
-    const state = encodeState({ title, items, grouped });
+    const state = encodeState({ title, items, grouped, show });
     history.replaceState(null, '', state);
     remember(state);
     return true;
@@ -125,7 +130,7 @@ function replaceItem(word, next) {
 async function sharePdf() {
   if (IN_WECHAT) return $('wechatHelp').showModal();
   const blob = buildPdf(current.images, { width: PAGE.width * SCALE, height: PAGE.height * SCALE });
-  const file = new File([blob], `${current.title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, { type: 'application/pdf' });
+  const file = new File([blob], `${current.fileName.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, { type: 'application/pdf' });
   const isTouch = navigator.maxTouchPoints > 0;
   if (isTouch && navigator.canShare?.({ files: [file] })) {
     try {
@@ -162,7 +167,9 @@ function start() {
     generate(parseInput($('words').value), { scroll: true });
   };
   $('sample').onclick = () => { $('words').value = SAMPLE; };
-  $('flat').onchange = () => { if (current.items.length) generate(current.items); };
+  const redraw = () => { if (current.items.length) generate(current.items); };
+  $('flat').onchange = redraw;
+  $('show').onchange = redraw;
   $('pdf').onclick = sharePdf;
   $('copy').onclick = copyLink;
   $('copyInHelp').onclick = copyLink;
@@ -197,6 +204,7 @@ function loadFromLink() {
   $('title').value = saved.title;
   $('words').value = saved.text;
   $('flat').checked = !saved.grouped;
+  $('form').elements.show.value = saved.show;
   generate(parseInput(saved.text));
 }
 

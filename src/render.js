@@ -1,4 +1,5 @@
 import { PAGE, TABLE } from './layout.js';
+import { SHEET } from './dictation.js';
 
 export const SCALE = 2; // 827×1170 → 1654×2340，约 200 dpi，A4 打印清晰
 const FONT = '"PingFang SC","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif';
@@ -14,22 +15,60 @@ export function createMeasure() {
 }
 
 /** 依次画出每页，返回 JPEG data URL 数组。微信长按保存只认 data URL，不认 blob URL */
-export function renderPages({ header, pages }) {
+export function renderPages(sheet) {
+  const { pages } = sheet;
+  const drawPage = sheet.kind === 'dictation' ? drawDictationPage : drawListPage;
   const canvas = document.createElement('canvas');
   canvas.width = PAGE.width * SCALE;
   canvas.height = PAGE.height * SCALE;
   const ctx = canvas.getContext('2d');
   ctx.textBaseline = 'middle';
-  const images = pages.map((tables, index) => {
+  const images = pages.map((_, index) => {
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    drawFrame(ctx);
-    if (index === 0) drawHeader(ctx, header);
-    tables.forEach((table) => drawTable(ctx, table));
-    drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1100, { size: 13, align: 'center', color: '#8a7aa8' });
+    drawPage(ctx, sheet, index);
     return canvas.toDataURL('image/jpeg', 0.9);
   });
   canvas.width = 0; // iPhone 的画布内存有上限，用完立即释放
   return images;
+}
+
+function drawListPage(ctx, { header, pages }, index) {
+  drawFrame(ctx);
+  if (index === 0) drawHeader(ctx, header);
+  pages[index].forEach((table) => drawTable(ctx, table));
+  drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1100, { size: 13, align: 'center', color: '#8a7aa8' });
+}
+
+function drawDictationPage(ctx, { header, pages, promptWidth }, index) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+  if (index === 0) drawDictationHeader(ctx, header);
+  pages[index].forEach(({ number, prompt, x, y }) => {
+    drawText(ctx, `${number}.`, x + SHEET.number - 8, y + TABLE.row / 2 + 1, { size: 14, align: 'right', color: '#666666' });
+    drawCell(ctx, prompt, x + SHEET.number - 8, y, promptWidth);
+    drawLine(ctx, x + SHEET.number + promptWidth, x + SHEET.column, y + 36);
+  });
+  drawText(ctx, `${index + 1} / ${pages.length}`, PAGE.width / 2, 1132, { size: 13, align: 'center', color: '#666666' });
+}
+
+function drawDictationHeader(ctx, { title, show, count }) {
+  const { left, right } = SHEET;
+  drawText(ctx, title, left, 62, { size: shrink(ctx, title, 520, 26, true, 16), bold: true });
+  drawText(ctx, show === 'zh' ? '看中文，写英文' : '看英文，写中文', right, 63, { size: 15, align: 'right', color: '#666666' });
+  [['姓名', left, 250], ['日期', 290, 470], ['得分', 510, right - 46]].forEach(([label, from, to]) => {
+    drawText(ctx, label, from, 112, { size: 16 });
+    drawLine(ctx, from + 42, to, 122);
+  });
+  drawText(ctx, `/ ${count}`, right, 112, { size: 16, align: 'right' });
+}
+
+function drawLine(ctx, from, to, y) {
+  ctx.beginPath();
+  ctx.moveTo(from, y);
+  ctx.lineTo(to, y);
+  ctx.strokeStyle = '#777777';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -131,7 +170,7 @@ function drawRow(ctx, row, y, columns) {
 }
 
 /** 单元格文字：先缩小字号，缩到 13 还放不下就折成两行再缩 */
-function drawCell(ctx, text, x, y, width, { align = 'left', size = TEXT, bold = false }) {
+function drawCell(ctx, text, x, y, width, { align = 'left', size = TEXT, bold = false } = {}) {
   const room = width - 12;
   const at = align === 'center' ? x + width / 2 : x + 8;
   const middle = y + TABLE.row / 2 + 1;

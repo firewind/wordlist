@@ -11,6 +11,15 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 textarea, input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; font: inherit; padding: 10px 12px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; font-weight: 400; cursor: pointer; }
 .check input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--purple); }
+fieldset { min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--wash); }
+.choices label { position: relative; margin: 0; font-weight: 400; cursor: pointer; }
+.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choices span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9px; }
+.choices input:checked + span { background: var(--purple); color: #fff; font-weight: 600; }
+.choices input:focus-visible + span { outline: 3px solid var(--violet); outline-offset: 1px; }
+fieldset p { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 textarea { display: block; resize: vertical; }
 textarea::placeholder, input::placeholder { color: #857599; }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 1px; }
